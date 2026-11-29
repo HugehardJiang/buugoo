@@ -109,6 +109,8 @@ async function resetPersona() {
   }
 }
 
+const pageEl = ref<HTMLElement | null>(null)
+
 function openTab(t: string) {
   tab.value = t
   query.value = ''
@@ -118,7 +120,7 @@ function openTab(t: string) {
   } catch {
     // 忽略
   }
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  pageEl.value?.scrollTo({ top: 0 })
 }
 watch(
   () => data.value,
@@ -319,7 +321,7 @@ onMounted(() => {
       <button v-if="data" class="btn btn-ghost" @click="logout">退出管理后台</button>
     </header>
 
-    <div class="page console-page">
+    <div ref="pageEl" class="page console-page">
       <div class="page__inner page__inner--wide console-wrap">
         <section v-if="!data" class="panel panel--inset login">
           <h2>输入管理员密码</h2>
@@ -509,12 +511,13 @@ onMounted(() => {
 
 <style scoped>
 .console-page {
-  padding: 68px 28px 48px;
+  padding: 0 28px 48px;
 }
 .console-wrap {
   width: 100%;
   max-width: 1520px;
   margin: 0 auto;
+  padding-top: 68px;
 }
 .login {
   max-width: 440px;
@@ -556,7 +559,7 @@ onMounted(() => {
 }
 .toc {
   position: sticky;
-  top: 64px;
+  top: 68px;
   display: grid;
   gap: 1px;
   padding-bottom: 24px;
@@ -792,7 +795,7 @@ onMounted(() => {
 }
 @media (max-width: 900px) {
   .console-page {
-    padding: 68px 20px 36px;
+    padding: 0 20px 36px;
   }
   .console {
     grid-template-columns: minmax(0, 1fr);
@@ -841,7 +844,10 @@ onMounted(() => {
 }
 @media (max-width: 767px) {
   .console-page {
-    padding: 66px var(--mobile-gutter) 32px;
+    padding: 0 var(--mobile-gutter) 32px;
+  }
+  .console-wrap {
+    padding-top: 66px;
   }
   .login {
     margin-top: 4vh;

@@ -1284,14 +1284,20 @@ onBeforeUnmount(() => {
           <template v-for="row in rows" :key="row.kind === 'day' ? row.key : uid(row.item)">
             <div v-if="row.kind === 'day'" class="day"><span>{{ row.label }}</span></div>
             <article v-else class="msg" :class="[row.item.role, { 'is-fresh': row.item.fresh }]">
-              <div v-if="row.item.reasoning" class="thinking">
+              <div
+                v-if="row.item.reasoning"
+                class="thinking"
+                :class="{ 'is-open': openThinking.has(uid(row.item)), 'is-live': row.item.streaming && !row.item.content }"
+              >
                 <button
+                  type="button"
                   class="thinking__toggle"
                   :aria-expanded="openThinking.has(uid(row.item))"
                   @click="toggle('thinking', uid(row.item))"
                 >
-                  <Icon name="chevron" :size="14" class="chev" :class="{ 'is-open': openThinking.has(uid(row.item)) }" />
+                  <Icon name="sparkle" :size="13" class="thinking__icon" />
                   <span :class="{ 'thinking__live': row.item.streaming && !row.item.content }">{{ row.item.streaming && !row.item.content ? '正在思考…' : '思考过程' }}</span>
+                  <Icon name="chevron" :size="13" class="chev" :class="{ 'is-open': openThinking.has(uid(row.item)) }" />
                 </button>
                 <Collapse :open="openThinking.has(uid(row.item))">
                   <div class="thinking__body">{{ row.item.reasoning }}</div>
@@ -1777,22 +1783,29 @@ onBeforeUnmount(() => {
 .is-fresh .bubble--bot { animation: bubble-in 320ms var(--md-ease) both; transform-origin: left top; }
 @keyframes bubble-in { from { opacity: 0; transform: translateY(6px); } }
 
-/* 思考过程：20px 圆角无框 M3 Filled Tonal 卡片 */
-.thinking {
-  max-width: min(680px, 100%); margin-bottom: 12px;
-  border: 0; border-radius: 20px; background: var(--md-surface-container-low); overflow: hidden;
-}
+/* 思考过程：Gemini 风格轻量紧凑胶囊触发 + 展开左侧细线阅读块 */
+.thinking { max-width: min(680px, 100%); margin-bottom: 8px; }
 .thinking__toggle {
-  display: flex; width: 100%; align-items: center; gap: 8px; min-height: 34px; padding: 6px 14px;
-  color: var(--color-text-secondary); font-size: 13px; font-weight: 500; text-align: left;
-  transition: background-color .16s ease, color .16s ease;
+  display: inline-flex; width: fit-content; max-width: 100%; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px 0 8px; margin-left: -8px;
+  border: 0; border-radius: 9999px; background: transparent;
+  color: var(--color-muted); font-size: 13px; font-weight: 500; letter-spacing: -.005em; text-align: left;
+  transition: background-color .16s var(--md-ease), color .16s ease;
 }
 .thinking__toggle:hover { background: var(--md-state-hover); color: var(--color-ink); }
-.chev { transition: transform var(--motion-fast) var(--md-ease); }
-.chev.is-open { transform: rotate(90deg); }
+.thinking.is-open .thinking__toggle { color: var(--color-text-secondary); }
+.thinking__icon { flex-shrink: 0; color: var(--color-muted); transition: color .16s ease; }
+.thinking__toggle:hover .thinking__icon,
+.thinking.is-open .thinking__icon,
+.thinking.is-live .thinking__icon { color: var(--color-accent); }
+.thinking.is-live .thinking__icon { animation: breathe 1.6s ease-in-out infinite; }
+.chev { flex-shrink: 0; color: var(--color-tertiary); transform: rotate(90deg); transition: transform var(--motion-fast) var(--md-ease), color .16s ease; }
+.thinking__toggle:hover .chev { color: var(--color-text-secondary); }
+.chev.is-open { transform: rotate(-90deg); }
 .thinking__body {
-  margin: 0; padding: 10px 18px 16px 38px; border-top: 1px solid rgba(20, 20, 19, .055);
-  color: var(--color-text-secondary); font-size: 13.5px; line-height: 1.72; white-space: pre-wrap; word-break: break-word;
+  margin: 6px 0 6px 2px; padding: 2px 12px 2px 14px;
+  border-left: 2px solid var(--md-outline-variant);
+  color: var(--color-muted); font-size: 13px; line-height: 1.72; white-space: pre-wrap; word-break: break-word;
 }
 
 /* 消息元信息与无框 M3 调性胶囊悬浮操作条 */
@@ -2075,11 +2088,11 @@ div.picker__opt { cursor: pointer; }
   .picker__list { max-height: 46dvh; }
   .picker__reason { display: none; }
   .picker__panel.has-think .picker__think-box { display: block; }
-  .thinking__body { padding: 10px 14px 12px 16px; }
+  .thinking__body { padding: 2px 8px 2px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .msg.is-fresh, .is-fresh .bubble--bot, .thinking__live, .reconnecting, .picker__panel { animation: none; }
-  .top-pill, .top-circle, .persona-chip, .jump, .thinking__toggle, .chev, .msg-actions, .msg-action,
+  .msg.is-fresh, .is-fresh .bubble--bot, .thinking__live, .thinking.is-live .thinking__icon, .reconnecting, .picker__panel { animation: none; }
+  .top-pill, .top-circle, .persona-chip, .jump, .thinking__toggle, .thinking__icon, .chev, .msg-actions, .msg-action,
   .composer__box, .composer__attach, .composer__send, .picker__chip, .picker__rail-btn, .picker__reason-opt,
   .picker__opt, .picker__fav, .picker__search, .temp-switch__track, .temp-switch__track span, .pending__item, .pending__remove {
     transition: none;

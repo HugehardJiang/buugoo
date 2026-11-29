@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type Invite } from '../api'
 import AgentPanel from '../components/AgentPanel.vue'
@@ -105,7 +105,13 @@ async function copy(text: string) {
   }
 }
 
-onMounted(load)
+const pageEl = ref<HTMLElement | null>(null)
+onMounted(() => {
+  load()
+  nextTick(() => {
+    if (pageEl.value) pageEl.value.scrollTop = 0
+  })
+})
 
 // 左边分类、右边内容（参考 claude.ai 的设置）。分类记在地址的 #hash 里，旧链接（#models 等）照样能打开。
 type IconName = 'message' | 'mask' | 'note' | 'sparkle' | 'code' | 'grid' | 'brain' | 'refresh' | 'globe' | 'link' | 'settings'
@@ -143,6 +149,11 @@ watch(
   },
   { immediate: true },
 )
+watch(tab, () => {
+  nextTick(() => {
+    if (pageEl.value) pageEl.value.scrollTop = 0
+  })
+})
 function pick(id: string) {
   router.replace({ hash: `#${id}` })
 }
@@ -157,7 +168,7 @@ function pick(id: string) {
       </div>
     </header>
 
-    <div class="page settings-page">
+    <div ref="pageEl" class="page settings-page">
       <div class="settings">
         <nav class="settings__nav" aria-label="设置分类">
           <label class="settings__search">
@@ -283,10 +294,10 @@ function pick(id: string) {
 </template>
 
 <style scoped>
-/* 左侧分类导航、右侧内容区：宽屏舒展留白 + M3 胶囊指示器与无框表面 */
-.settings-page { padding: 68px 28px 48px; }
-.settings { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 32px; max-width: 1240px; margin: 0 auto; align-items: start; }
-.settings__nav { position: sticky; top: 64px; align-self: start; display: grid; gap: 1px; min-width: 0; }
+/* 左侧分类导航、右侧内容区：顶部留白放在 .settings 上，避免与 sticky 叠加错位 */
+.settings-page { padding: 0 28px 48px; }
+.settings { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 32px; width: 100%; max-width: 1240px; margin: 0 auto; padding-top: 68px; align-items: start; }
+.settings__nav { position: sticky; top: 68px; align-self: start; display: grid; gap: 1px; min-width: 0; }
 .settings__search {
   display: flex; align-items: center; gap: 8px; height: 36px; margin-bottom: 10px; padding: 0 14px;
   border: 0; border-radius: 9999px;
@@ -331,8 +342,8 @@ function pick(id: string) {
 .settings__content :deep(.field) { margin-bottom: 14px; }
 
 @media (max-width: 860px) {
-  .settings-page { padding: 66px var(--mobile-gutter) 32px; }
-  .settings { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .settings-page { padding: 0 var(--mobile-gutter) 32px; }
+  .settings { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 66px; }
   .settings__nav { position: static; display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; }
   .settings__nav::-webkit-scrollbar { display: none; }
   .settings__search, .settings__group { display: none; }

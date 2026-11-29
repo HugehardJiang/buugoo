@@ -345,7 +345,7 @@ onMounted(() => load())
 .count { white-space: nowrap; }
 
 .selectbar {
-  position: sticky; top: 64px; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 46px;
+  position: sticky; top: 68px; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 46px;
   margin: 0 0 18px; padding: 8px 12px 8px 18px; border: 0; border-radius: 20px;
   background: rgba(242, 240, 232, .88); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   transition: background-color var(--motion-fast) var(--md-ease), box-shadow var(--motion-fast) var(--md-ease);

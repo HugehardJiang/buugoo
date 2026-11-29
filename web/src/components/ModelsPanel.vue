@@ -860,7 +860,7 @@ defineExpose({ load })
 <style scoped>
 .ctx-row { display: flex; align-items: center; gap: 10px; }
 .ctx-row .text-input { max-width: 160px; }
-.panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
 .panel-head h2 { margin: 0; }
 .intro { margin: 0 0 18px; font-size: 14px; line-height: 1.65; }
 .empty { margin: 0; padding: 16px 0; }
