@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 管理后台 → 文章管理：撰写、筛选、发布与管理对外公开的布谷文章与动态。
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ApiError, uploadCmsMedia, type CmsMedia } from '../api'
 import { escapeMdLabel, extractFilesFromDataTransfer, isImageFile, mediaToMarkdown } from '../cmsMedia'
 import { dateTime } from '../format'
@@ -10,9 +10,11 @@ import { toast } from '../toast'
 import CmsMediaPickerModal from './CmsMediaPickerModal.vue'
 import Modal from './Modal.vue'
 
+const CmsVisualEditor = defineAsyncComponent(() => import('./CmsVisualEditor.vue'))
+
 type PostStatus = 'draft' | 'published' | 'archived'
 type CoverTheme = 'obsidian' | 'aurora' | 'cobalt' | 'sage' | 'sand'
-type EditorMode = 'edit' | 'split' | 'preview'
+type EditorMode = 'visual' | 'split' | 'edit'
 
 interface CmsPost {
   id: number
@@ -69,7 +71,7 @@ const editing = ref<CmsPost | null>(null)
 const isNew = ref(false)
 const saving = ref(false)
 const formError = ref('')
-const editorMode = ref<EditorMode>('split')
+const editorMode = ref<EditorMode>('visual')
 const removing = ref<CmsPost | null>(null)
 const deleting = ref(false)
 
@@ -80,6 +82,10 @@ const coverDragging = computed(() => coverDragDepth.value > 0)
 const coverPreviewError = ref(false)
 
 const contentEl = ref<HTMLTextAreaElement | null>(null)
+const visualEditorEl = ref<{
+  insertMediaItem: (item: Pick<CmsMedia, 'kind' | 'filename' | 'url'>) => void
+  focus: () => void
+} | null>(null)
 const contentFileInput = ref<HTMLInputElement | null>(null)
 const contentDragDepth = ref(0)
 const contentDragging = computed(() => contentDragDepth.value > 0)
@@ -271,7 +277,7 @@ function openCreate() {
   contentDragDepth.value = 0
   lastSelection.start = 0
   lastSelection.end = 0
-  editorMode.value = window.innerWidth <= 767 ? 'edit' : 'split'
+  editorMode.value = 'visual'
 }
 
 function openEdit(p: CmsPost) {
@@ -299,7 +305,7 @@ function openEdit(p: CmsPost) {
   contentDragDepth.value = 0
   lastSelection.start = form.content.length
   lastSelection.end = form.content.length
-  editorMode.value = window.innerWidth <= 767 ? 'edit' : 'split'
+  editorMode.value = 'visual'
 }
 
 function closeEditor() {
@@ -487,6 +493,32 @@ function onContentPaste(e: ClipboardEvent) {
 
 async function uploadContentFiles(files: File[]) {
   if (!files.length) return
+  if (editorMode.value === 'visual' && visualEditorEl.value) {
+    contentUploadingCount.value += files.length
+    let okCount = 0
+    let failMsg = ''
+    await Promise.all(
+      files.map(async (file) => {
+        try {
+          const media = await uploadCmsMedia(props.token, file)
+          visualEditorEl.value?.insertMediaItem(media)
+          okCount += 1
+        } catch (e) {
+          failMsg = e instanceof ApiError ? e.message : '上传失败'
+        } finally {
+          contentUploadingCount.value = Math.max(0, contentUploadingCount.value - 1)
+        }
+      }),
+    )
+    if (okCount > 0 && !failMsg) {
+      toast(okCount === 1 ? '已上传并插入正文' : `已上传并插入 ${okCount} 个资源`)
+    } else if (failMsg) {
+      formError.value = failMsg
+      toast(failMsg)
+    }
+    return
+  }
+
   const { start, end } = getClampedSelection()
   const entries = files.map((file) => {
     const seq = ++uploadSeq
@@ -547,6 +579,11 @@ async function onMediaSelected(media: CmsMedia) {
     return
   }
   if (mediaPickerTarget.value === 'content') {
+    if (editorMode.value === 'visual' && visualEditorEl.value) {
+      visualEditorEl.value.insertMediaItem(media)
+      toast('已插入正文')
+      return
+    }
     const { start, end } = getClampedSelection()
     const md = mediaToMarkdown(media)
     const { nextContent, cursor } = buildInsertion(md, start, end)
@@ -796,7 +833,7 @@ async function seedPosts() {
     <Modal
       :open="!!editing"
       :title="isNew ? '新建文章' : '编辑文章'"
-      subtitle="支持 Markdown 语法和数学公式，可在下方实时分栏预览最终排版。"
+      subtitle="默认支持所见即所得可视化排版，也可随时切回分栏或 Markdown 源码编辑。"
       wide
       @close="closeEditor"
     >
@@ -979,7 +1016,8 @@ async function seedPosts() {
         <div class="field">
           <input ref="contentFileInput" type="file" multiple class="sr-input" @change="onContentFilesPicked" />
           <div class="editor-head">
-            <label class="field__label" for="cms-content">正文（Markdown）</label>
+            <label v-if="editorMode !== 'visual'" class="field__label" for="cms-content">正文（Markdown）</label>
+            <span v-else class="field__label">正文（可视化编辑）</span>
             <div class="editor-tools">
               <span v-if="contentUploadingCount > 0" class="chip-note chip-compact">
                 正在上传 {{ contentUploadingCount }} 个文件…
@@ -987,9 +1025,9 @@ async function seedPosts() {
               <button type="button" class="btn btn-sm" @click="triggerContentUpload">上传图片/文件</button>
               <button type="button" class="btn btn-sm btn-outline" @click="mediaPickerTarget = 'content'">从图床插入</button>
               <div class="type-switch editor-switch" role="group" aria-label="编辑视图切换">
-                <button type="button" :class="{ 'is-active': editorMode === 'edit' }" @click="editorMode = 'edit'">编辑</button>
+                <button type="button" :class="{ 'is-active': editorMode === 'visual' }" @click="editorMode = 'visual'">可视化</button>
                 <button type="button" :class="{ 'is-active': editorMode === 'split' }" @click="editorMode = 'split'">分栏</button>
-                <button type="button" :class="{ 'is-active': editorMode === 'preview' }" @click="editorMode = 'preview'">预览</button>
+                <button type="button" :class="{ 'is-active': editorMode === 'edit' }" @click="editorMode = 'edit'">Markdown</button>
               </div>
             </div>
           </div>
@@ -1002,6 +1040,12 @@ async function seedPosts() {
             @dragleave.prevent="onContentDragLeave"
             @drop.prevent="onContentDrop"
           >
+            <CmsVisualEditor
+              v-if="editorMode === 'visual'"
+              ref="visualEditorEl"
+              v-model="form.content"
+              @paste-files="uploadContentFiles"
+            />
             <textarea
               v-if="editorMode === 'edit' || editorMode === 'split'"
               id="cms-content"
@@ -1018,7 +1062,7 @@ async function seedPosts() {
             />
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div
-              v-if="editorMode === 'preview' || editorMode === 'split'"
+              v-if="editorMode === 'split'"
               class="md md-preview"
               v-html="renderedContent"
             />
@@ -1418,7 +1462,7 @@ async function seedPosts() {
   flex-wrap: wrap;
 }
 .editor-switch {
-  min-width: 196px;
+  min-width: 228px;
 }
 .editor-body {
   position: relative;

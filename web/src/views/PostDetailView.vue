@@ -984,11 +984,11 @@ onBeforeUnmount(() => {
   z-index: 3;
 }
 .article-hero__inner {
-  max-width: 760px;
+  max-width: 820px;
   margin: 0 auto;
 }
 .article-hero__inner.has-toc {
-  max-width: 1048px;
+  max-width: 1240px;
 }
 
 /* ===== 文章主体 ===== */
@@ -1066,16 +1066,16 @@ onBeforeUnmount(() => {
   margin: 0 auto;
 }
 .article-shell.has-toc {
-  max-width: 1048px;
+  max-width: 1240px;
 }
 
 .article-head {
-  max-width: 780px;
+  max-width: 820px;
   margin: 0 auto 36px;
   animation: detail-rise-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .article-head--hero {
-  max-width: 760px;
+  max-width: 820px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1272,15 +1272,16 @@ onBeforeUnmount(() => {
 
 /* ===== 正文与多级目录布局 ===== */
 .article-body-layout {
-  max-width: 760px;
+  max-width: 820px;
   margin: 0 auto;
 }
 .article-body-layout.has-toc {
   display: grid;
-  grid-template-columns: minmax(0, 760px) 240px;
-  gap: 48px;
+  grid-template-columns: minmax(0, 820px) clamp(296px, 26vw, 360px);
+  gap: clamp(32px, 3.6vw, 60px);
+  justify-content: space-between;
   align-items: start;
-  max-width: 1048px;
+  max-width: 1240px;
 }
 .article-main-col {
   min-width: 0;
@@ -1300,8 +1301,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   max-height: calc(100vh - 124px);
-  padding: 16px 12px 16px 16px;
-  border-radius: 20px;
+  padding: 18px 14px 18px 18px;
+  border-radius: 22px;
   background: var(--md-surface-container-low);
 }
 .toc-head {
@@ -1313,7 +1314,7 @@ onBeforeUnmount(() => {
   padding-right: 4px;
 }
 .toc-head span {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--color-ink);
@@ -1335,12 +1336,12 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   margin-left: -1px;
-  padding: 6px 10px 6px 12px;
+  padding: 7px 10px 7px 13px;
   border-left: 2px solid transparent;
   border-radius: 0 10px 10px 0;
   text-align: left;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.48;
   color: var(--color-text-secondary);
   transition:
     color 0.18s ease,
@@ -1352,17 +1353,17 @@ onBeforeUnmount(() => {
   font-weight: 500;
 }
 .toc-item.is-d1 {
-  padding-left: 22px;
-  font-size: 12.5px;
+  padding-left: 24px;
+  font-size: 13px;
 }
 .toc-item.is-d2 {
-  padding-left: 32px;
-  font-size: 12px;
+  padding-left: 34px;
+  font-size: 12.5px;
   color: var(--color-muted);
 }
 .toc-item.is-d3 {
-  padding-left: 42px;
-  font-size: 12px;
+  padding-left: 44px;
+  font-size: 12.5px;
   color: var(--color-muted);
 }
 .toc-item:hover {
@@ -1538,7 +1539,7 @@ onBeforeUnmount(() => {
 
 /* ===== Markdown 与 KaTeX 编辑排版 ===== */
 .article-prose {
-  max-width: 760px;
+  max-width: 820px;
   margin: 0 auto;
   font-size: 16.5px;
   line-height: 1.85;
@@ -1655,7 +1656,7 @@ onBeforeUnmount(() => {
 
 /* ===== 相关阅读 ===== */
 .related-block {
-  max-width: 1040px;
+  max-width: 1240px;
   margin: 72px auto 0;
   padding-top: 48px;
   border-top: 1px solid rgba(20, 20, 19, 0.08);
@@ -1866,14 +1867,14 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1119px) {
   .article-hero__inner.has-toc {
-    max-width: 760px;
+    max-width: 820px;
   }
   .article-shell.has-toc {
     max-width: 920px;
   }
   .article-body-layout.has-toc {
     display: block;
-    max-width: 760px;
+    max-width: 820px;
   }
   .toc-aside {
     display: none;

@@ -1,4 +1,4 @@
-// Markdown 渲染：文章正文、助手回复、备忘录与通知共用。代码块支持按需自适应语法高亮与全局一键复制。
+// Markdown 渲染：文章正文、助手回复、备忘录与通知共用。代码块支持按需自适应语法高亮、一键复制与超长自动折叠。
 import DOMPurify from 'dompurify'
 import MarkdownIt from 'markdown-it'
 import { copyText } from './cmsMedia'
@@ -6,15 +6,55 @@ import { codeHighlightReady, highlightCode } from './codeHighlight'
 import { mathPlugin, mathReady } from './math'
 import { toast } from './toast'
 
+const CODE_COLLAPSE_LINE_LIMIT = 24
 const copyResetTimers = new WeakMap<HTMLButtonElement, ReturnType<typeof setTimeout>>()
-let copyDelegationBound = false
+let markdownDelegationBound = false
 
-function bindCodeCopyDelegation() {
-  if (copyDelegationBound || typeof document === 'undefined') return
-  copyDelegationBound = true
+function toggleCodeBlock(wrap: HTMLElement, fromBottomBar: boolean) {
+  const willExpand = wrap.classList.contains('is-collapsed')
+  wrap.classList.toggle('is-collapsed', !willExpand)
+  wrap.classList.toggle('is-expanded', willExpand)
+
+  const lines = wrap.getAttribute('data-lines') || ''
+  const buttons = wrap.querySelectorAll('button[data-code-toggle]')
+  buttons.forEach((btn) => {
+    btn.setAttribute('aria-expanded', willExpand ? 'true' : 'false')
+    btn.setAttribute('aria-label', willExpand ? '收起代码' : `展开全部 ${lines} 行代码`)
+    if (btn.classList.contains('md-code__expand-bar')) {
+      const labelEl = btn.querySelector('.md-code__expand-label')
+      if (labelEl) {
+        labelEl.textContent = willExpand ? '收起代码' : `展开全部代码（共 ${lines} 行）`
+      }
+    } else {
+      btn.textContent = willExpand ? '收起' : '展开'
+    }
+  })
+
+  if (!willExpand && fromBottomBar) {
+    const rect = wrap.getBoundingClientRect()
+    if (rect.top < 84) {
+      const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.scrollBy({ top: rect.top - 84, behavior: reduced ? 'auto' : 'smooth' })
+    }
+  }
+}
+
+function bindMarkdownInteractions() {
+  if (markdownDelegationBound || typeof document === 'undefined') return
+  markdownDelegationBound = true
   document.addEventListener('click', (ev) => {
     const target = ev.target
     if (!(target instanceof Element)) return
+
+    const toggleBtn = target.closest('button[data-code-toggle]')
+    if (toggleBtn instanceof HTMLButtonElement) {
+      const wrap = toggleBtn.closest('.md-code')
+      if (wrap instanceof HTMLElement) {
+        toggleCodeBlock(wrap, toggleBtn.dataset.codeToggle === 'bar')
+      }
+      return
+    }
+
     const btn = target.closest('button[data-code-copy]')
     if (!(btn instanceof HTMLButtonElement)) return
     const wrap = btn.closest('.md-code')
@@ -70,10 +110,21 @@ md.renderer.rules.fence = (tokens, idx) => {
   const rawInfo = token.info ? md.utils.unescapeAll(token.info).trim() : ''
   const rawLang = rawInfo.split(/\s+/)[0] ?? ''
   const code = token.content.replace(/\r?\n$/, '')
+  const lineCount = code ? code.split('\n').length : 1
+  const collapsible = lineCount > CODE_COLLAPSE_LINE_LIMIT
   const { html, label, lang } = highlightCode(code, rawLang)
   const safeLang = escapeAttr(lang || 'plaintext')
   const safeLabel = escapeText(label || 'Text')
-  return `<div class="md-code" data-lang="${safeLang}"><div class="md-code__head"><span class="md-code__lang">${safeLabel}</span><button type="button" class="md-code__copy" data-code-copy aria-label="复制代码">复制</button></div><pre class="md-code__pre"><code class="hljs language-${safeLang}">${html}</code></pre></div>\n`
+  const cardCls = collapsible ? 'md-code is-collapsible is-collapsed' : 'md-code'
+  const linesBadge = collapsible ? `<span class="md-code__lines">${lineCount} 行</span>` : ''
+  const toggleBtn = collapsible
+    ? `<button type="button" class="md-code__toggle" data-code-toggle aria-expanded="false" aria-label="展开全部 ${lineCount} 行代码">展开</button>`
+    : ''
+  const fadeMask = collapsible ? '<div class="md-code__fade" aria-hidden="true"></div>' : ''
+  const expandBar = collapsible
+    ? `<button type="button" class="md-code__expand-bar" data-code-toggle="bar" aria-expanded="false" aria-label="展开全部 ${lineCount} 行代码"><span class="md-code__expand-label">展开全部代码（共 ${lineCount} 行）</span><span class="md-code__chevron" aria-hidden="true"></span></button>`
+    : ''
+  return `<div class="${cardCls}" data-lang="${safeLang}" data-lines="${lineCount}"><div class="md-code__head"><div class="md-code__meta"><span class="md-code__lang">${safeLabel}</span>${linesBadge}</div><div class="md-code__actions">${toggleBtn}<button type="button" class="md-code__copy" data-code-copy aria-label="复制代码">复制</button></div></div><div class="md-code__body"><pre class="md-code__pre"><code class="hljs language-${safeLang}">${html}</code></pre>${fadeMask}</div>${expandBar}</div>\n`
 }
 
 // renderMarkdown 渲染 Markdown，支持公式与代码高亮的按需懒加载重渲，并经过 DOMPurify 清理。
@@ -81,9 +132,9 @@ export function renderMarkdown(src: string): string {
   // 读取响应式就绪标志：KaTeX 或 highlight.js 加载完成后触发当前内容自动重渲。
   void mathReady.value
   void codeHighlightReady.value
-  bindCodeCopyDelegation()
+  bindMarkdownInteractions()
   return DOMPurify.sanitize(md.render(wrapBareLatex(src)), {
-    ADD_ATTR: ['data-code-copy', 'data-lang', 'aria-label'],
+    ADD_ATTR: ['data-code-copy', 'data-code-toggle', 'data-lang', 'data-lines', 'aria-label', 'aria-expanded', 'aria-hidden'],
   })
 }
 

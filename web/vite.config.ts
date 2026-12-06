@@ -35,6 +35,9 @@ export default defineConfig({
           if (norm.includes('/node_modules/highlight.js/')) {
             return 'vendor-hljs'
           }
+          if (norm.includes('/node_modules/@tiptap/') || norm.includes('/node_modules/prosemirror')) {
+            return 'vendor-editor'
+          }
         },
       },
     },
