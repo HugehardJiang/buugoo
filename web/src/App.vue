@@ -491,6 +491,7 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
 .public-shell {
   position: relative;
   height: 100%;
+  overflow: hidden;
   background: var(--dm-canvas, var(--color-canvas));
   color: var(--color-ink);
   --dm-heading-font: var(--font-sans);
