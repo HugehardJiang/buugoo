@@ -28,12 +28,34 @@ const name = publicBrandName
 const homeTo = computed(() => (!needsLogin() ? '/' : '/welcome'))
 
 const root = ref<HTMLElement | null>(null)
+const proseRef = ref<HTMLElement | null>(null)
+const tocListRef = ref<HTMLElement | null>(null)
+const mobileTocElRef = ref<HTMLElement | null>(null)
+const mobileTocBodyRef = ref<HTMLElement | null>(null)
 const post = ref<CmsPostDetail | null>(null)
 const related = ref<CmsPostSummary[]>([])
 const loading = ref(true)
 const notFound = ref(false)
 const loadError = ref('')
 const failedCovers = ref<Record<string, boolean>>({})
+
+interface TocItem {
+  id: string
+  text: string
+  level: number
+  depth: number
+}
+
+const tocItems = ref<TocItem[]>([])
+const activeTocId = ref('')
+const mobileTocOpen = ref(false)
+const mobileSheetOpen = ref(false)
+const showFloatingToc = ref(false)
+
+const hasToc = computed(() => tocItems.value.length > 0)
+const activeTocLabel = computed(
+  () => tocItems.value.find((item) => item.id === activeTocId.value)?.text || tocItems.value[0]?.text || '',
+)
 
 // renderMarkdown 内部自动处理 DOMPurify 清理与 KaTeX 按需懒加载（通过 mathReady 响应式重渲）
 const renderedHtml = computed(() => (post.value?.content ? renderMarkdown(post.value.content) : ''))
@@ -79,6 +101,7 @@ function formatDate(iso?: string | null): string {
 let reqSeq = 0
 let viewedSlug = ''
 let scrollRaf = 0
+let tocClickLockUntil = 0
 
 function onPostsListHover() {
   prefetchPublicRoute('posts')
@@ -97,6 +120,119 @@ function onHomeHover() {
   }
 }
 
+function syncTocFromDom() {
+  const prose = proseRef.value
+  if (!prose || !post.value || loading.value || notFound.value || loadError.value) {
+    tocItems.value = []
+    activeTocId.value = ''
+    showFloatingToc.value = false
+    return
+  }
+  const nodes = Array.from(prose.querySelectorAll('h1, h2, h3, h4')) as HTMLElement[]
+  const raw: { id: string; text: string; level: number }[] = []
+  nodes.forEach((node) => {
+    const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim()
+    if (!text) return
+    const id = `article-sec-${raw.length}`
+    node.id = id
+    const level = Number(node.tagName.slice(1)) || 2
+    raw.push({ id, text, level })
+  })
+  if (raw.length === 0) {
+    tocItems.value = []
+    activeTocId.value = ''
+    showFloatingToc.value = false
+    return
+  }
+  const minLevel = Math.min(...raw.map((item) => item.level))
+  tocItems.value = raw.map((item) => ({
+    ...item,
+    depth: Math.min(3, Math.max(0, item.level - minLevel)),
+  }))
+  if (!tocItems.value.some((item) => item.id === activeTocId.value)) {
+    activeTocId.value = tocItems.value[0].id
+  }
+  updateScrollSpy()
+}
+
+function keepDesktopTocActiveVisible() {
+  const listEl = tocListRef.value
+  if (!listEl) return
+  const activeEl = listEl.querySelector<HTMLElement>('.toc-item.is-active')
+  if (!activeEl) return
+  const top = activeEl.offsetTop
+  const bottom = top + activeEl.offsetHeight
+  const viewTop = listEl.scrollTop
+  const viewBottom = viewTop + listEl.clientHeight
+  if (top < viewTop + 12) {
+    listEl.scrollTo({ top: Math.max(0, top - 16), behavior: 'auto' })
+  } else if (bottom > viewBottom - 12) {
+    listEl.scrollTo({ top: Math.max(0, bottom - listEl.clientHeight + 16), behavior: 'auto' })
+  }
+}
+
+function updateScrollSpy() {
+  const scroller = root.value
+  const list = tocItems.value
+  if (!scroller || list.length === 0) return
+  if (performance.now() < tocClickLockUntil) return
+
+  const nearBottom = scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight) <= 20
+  let nextId = list[0].id
+  if (nearBottom) {
+    nextId = list[list.length - 1].id
+  } else {
+    const rootTop = scroller.getBoundingClientRect().top
+    for (let i = 0; i < list.length; i++) {
+      const target = document.getElementById(list[i].id)
+      if (!target) continue
+      const relTop = target.getBoundingClientRect().top - rootTop
+      if (relTop <= 116) {
+        nextId = list[i].id
+      } else {
+        break
+      }
+    }
+  }
+  if (nextId !== activeTocId.value) {
+    activeTocId.value = nextId
+    void nextTick().then(keepDesktopTocActiveVisible)
+  }
+}
+
+function scrollToHeading(id: string, opts?: { fromMobileInline?: boolean; fromMobileSheet?: boolean }) {
+  const scroller = root.value
+  const target = document.getElementById(id)
+  if (!scroller || !target) return
+
+  let collapseDelta = 0
+  if (opts?.fromMobileInline && mobileTocOpen.value) {
+    const inlineEl = mobileTocElRef.value
+    const bodyEl = mobileTocBodyRef.value
+    if (inlineEl && bodyEl) {
+      const targetTopRect = target.getBoundingClientRect().top
+      const inlineBottom = inlineEl.getBoundingClientRect().bottom
+      if (targetTopRect > inlineBottom) {
+        collapseDelta = bodyEl.getBoundingClientRect().height
+      }
+    }
+    mobileTocOpen.value = false
+  }
+  if (opts?.fromMobileSheet) {
+    mobileSheetOpen.value = false
+  }
+
+  const scrollerRect = scroller.getBoundingClientRect()
+  const targetRect = target.getBoundingClientRect()
+  const nextTop = Math.max(0, scroller.scrollTop + (targetRect.top - scrollerRect.top) - 88 - collapseDelta)
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+  activeTocId.value = id
+  tocClickLockUntil = performance.now() + 720
+  scroller.scrollTo({ top: nextTop, behavior: reduced ? 'auto' : 'smooth' })
+  void nextTick().then(keepDesktopTocActiveVisible)
+}
+
 function updateScrollProgress() {
   scrollRaf = 0
   const el = root.value
@@ -105,16 +241,31 @@ function updateScrollProgress() {
   publicHeaderScrolled.value = top > 12
   if (!post.value || loading.value || notFound.value || loadError.value) {
     el.style.setProperty('--read-progress', '0')
+    showFloatingToc.value = false
     return
   }
   const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
   const progress = maxScroll > 8 ? Math.min(1, Math.max(0, top / maxScroll)) : 0
   el.style.setProperty('--read-progress', progress.toFixed(4))
+
+  const inlineToc = mobileTocElRef.value
+  if (inlineToc && hasToc.value) {
+    showFloatingToc.value = inlineToc.getBoundingClientRect().bottom < 74
+  } else {
+    showFloatingToc.value = false
+  }
+  updateScrollSpy()
 }
 
 function onSiteScroll() {
   if (scrollRaf) return
   scrollRaf = requestAnimationFrame(updateScrollProgress)
+}
+
+function onWindowKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && mobileSheetOpen.value) {
+    mobileSheetOpen.value = false
+  }
 }
 
 async function recordViewOnce(slug: string, seq: number) {
@@ -182,6 +333,9 @@ async function fetchPost(slug: string) {
 watch(
   () => String(route.params.slug ?? ''),
   (slug) => {
+    mobileTocOpen.value = false
+    mobileSheetOpen.value = false
+    showFloatingToc.value = false
     if (!slug) {
       notFound.value = true
       loading.value = false
@@ -190,6 +344,14 @@ watch(
     fetchPost(slug)
   },
   { immediate: true },
+)
+
+watch(
+  [renderedHtml, () => post.value?.slug, loading, notFound, loadError],
+  () => {
+    syncTocFromDom()
+  },
+  { flush: 'post', immediate: true },
 )
 
 function plainSnippet(markdownText: string): string {
@@ -279,7 +441,9 @@ watch(
 onMounted(() => {
   publicHeaderTransparent.value = false
   window.addEventListener('resize', updateScrollProgress, { passive: true })
+  window.addEventListener('keydown', onWindowKeydown)
   updateScrollProgress()
+  syncTocFromDom()
   schedulePublicIdlePrefetch()
   void ensurePublicHomeConfig()
 })
@@ -288,6 +452,7 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(scrollRaf)
   scrollRaf = 0
   window.removeEventListener('resize', updateScrollProgress)
+  window.removeEventListener('keydown', onWindowKeydown)
   publicHeaderScrolled.value = false
 })
 </script>
@@ -298,7 +463,7 @@ onBeforeUnmount(() => {
       <span class="read-progress__bar" />
     </div>
     <main class="wrap detail-main">
-      <div class="back-row">
+      <div class="back-row" :class="{ 'has-toc': hasToc }">
         <RouterLink to="/posts" class="back-pill" @pointerenter="onPostsListHover" @focus="onPostsListHover">
           <Icon name="chevron" :size="14" class="back-pill__ico" />
           <span>返回文章列表</span>
@@ -342,7 +507,7 @@ onBeforeUnmount(() => {
 
       <!-- 文章正文 -->
       <template v-else-if="post">
-        <article class="article-shell">
+        <article class="article-shell" :class="{ 'has-toc': hasToc }">
           <header class="article-head">
             <div class="post-meta">
               <RouterLink
@@ -395,8 +560,80 @@ onBeforeUnmount(() => {
             </div>
           </figure>
 
-          <!-- Markdown 与 KaTeX 正文容器 -->
-          <div class="article-prose md" v-html="renderedHtml" />
+          <div class="article-body-layout" :class="{ 'has-toc': hasToc }">
+            <div class="article-main-col">
+              <!-- 移动端与窄屏页内折叠目录 -->
+              <section
+                v-if="hasToc"
+                ref="mobileTocElRef"
+                class="mobile-toc"
+                :class="{ 'is-open': mobileTocOpen }"
+                aria-label="文章目录"
+              >
+                <button
+                  type="button"
+                  class="mobile-toc__head"
+                  :aria-expanded="mobileTocOpen"
+                  aria-controls="mobile-toc-panel"
+                  @click="mobileTocOpen = !mobileTocOpen"
+                >
+                  <span class="mobile-toc__title">
+                    <Icon name="menu" :size="15" class="mobile-toc__ico" />
+                    <span>文章目录</span>
+                    <span class="mobile-toc__count">{{ tocItems.length }} 节</span>
+                  </span>
+                  <span class="mobile-toc__right">
+                    <span v-if="!mobileTocOpen && activeTocLabel" class="mobile-toc__current">{{ activeTocLabel }}</span>
+                    <Icon name="chevron" :size="15" class="mobile-toc__caret" :class="{ 'is-open': mobileTocOpen }" />
+                  </span>
+                </button>
+                <div id="mobile-toc-panel" ref="mobileTocBodyRef" class="mobile-toc__body" :aria-hidden="!mobileTocOpen">
+                  <div class="mobile-toc__inner">
+                    <ul class="mobile-toc__list">
+                      <li v-for="item in tocItems" :key="`mtoc-${item.id}`">
+                        <button
+                          type="button"
+                          class="mobile-toc__item"
+                          :class="[`is-d${item.depth}`, { 'is-active': activeTocId === item.id }]"
+                          :tabindex="mobileTocOpen ? 0 : -1"
+                          @click="scrollToHeading(item.id, { fromMobileInline: true })"
+                        >
+                          <span class="mobile-toc__dot" aria-hidden="true" />
+                          <span class="mobile-toc__text">{{ item.text }}</span>
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Markdown 与 KaTeX 正文容器 -->
+              <div ref="proseRef" class="article-prose md" v-html="renderedHtml" />
+            </div>
+
+            <!-- 桌面端右侧粘性多级目录 -->
+            <aside v-if="hasToc" class="toc-aside" aria-label="文章目录">
+              <div class="toc-card">
+                <div class="toc-head">
+                  <span>文章目录</span>
+                  <small>{{ tocItems.length }} 节</small>
+                </div>
+                <nav ref="tocListRef" class="toc-list">
+                  <button
+                    v-for="item in tocItems"
+                    :key="`dtoc-${item.id}`"
+                    type="button"
+                    class="toc-item"
+                    :class="[`is-d${item.depth}`, { 'is-active': activeTocId === item.id }]"
+                    :title="item.text"
+                    @click="scrollToHeading(item.id)"
+                  >
+                    <span class="toc-item__text">{{ item.text }}</span>
+                  </button>
+                </nav>
+              </div>
+            </aside>
+          </div>
         </article>
 
         <!-- 相关阅读 -->
@@ -464,6 +701,54 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </footer>
+
+    <!-- 移动端滚动下移后右下角悬浮目录按钮 -->
+    <Transition name="toc-fab">
+      <button
+        v-if="hasToc && showFloatingToc && !mobileSheetOpen"
+        type="button"
+        class="toc-fab"
+        aria-label="打开文章目录"
+        @click="mobileSheetOpen = true"
+      >
+        <Icon name="menu" :size="16" />
+        <span>目录</span>
+      </button>
+    </Transition>
+
+    <!-- 移动端底部抽屉目录 -->
+    <Transition name="toc-sheet">
+      <div
+        v-if="hasToc && mobileSheetOpen"
+        class="toc-sheet-backdrop"
+        @click.self="mobileSheetOpen = false"
+      >
+        <section class="toc-sheet" role="dialog" aria-modal="true" aria-label="文章目录">
+          <div class="toc-sheet__head">
+            <div>
+              <strong>文章目录</strong>
+              <small>共 {{ tocItems.length }} 节</small>
+            </div>
+            <button type="button" class="toc-sheet__close" aria-label="关闭目录" @click="mobileSheetOpen = false">
+              <Icon name="x" :size="17" />
+            </button>
+          </div>
+          <nav class="toc-sheet__list">
+            <button
+              v-for="item in tocItems"
+              :key="`stoc-${item.id}`"
+              type="button"
+              class="mobile-toc__item"
+              :class="[`is-d${item.depth}`, { 'is-active': activeTocId === item.id }]"
+              @click="scrollToHeading(item.id, { fromMobileSheet: true })"
+            >
+              <span class="mobile-toc__dot" aria-hidden="true" />
+              <span class="mobile-toc__text">{{ item.text }}</span>
+            </button>
+          </nav>
+        </section>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -593,6 +878,9 @@ onBeforeUnmount(() => {
   max-width: 920px;
   margin: 0 auto 28px;
 }
+.back-row.has-toc {
+  max-width: 1048px;
+}
 .back-pill {
   display: inline-flex;
   align-items: center;
@@ -637,6 +925,9 @@ onBeforeUnmount(() => {
 .article-shell {
   max-width: 920px;
   margin: 0 auto;
+}
+.article-shell.has-toc {
+  max-width: 1048px;
 }
 
 .article-head {
@@ -713,7 +1004,8 @@ onBeforeUnmount(() => {
 }
 
 .article-cover {
-  margin: 0 0 44px;
+  max-width: 920px;
+  margin: 0 auto 44px;
   width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 24px;
@@ -797,6 +1089,272 @@ onBeforeUnmount(() => {
   background: rgba(20, 20, 19, 0.08);
 }
 
+/* ===== 正文与多级目录布局 ===== */
+.article-body-layout {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.article-body-layout.has-toc {
+  display: grid;
+  grid-template-columns: minmax(0, 760px) 240px;
+  gap: 48px;
+  align-items: start;
+  max-width: 1048px;
+}
+.article-main-col {
+  min-width: 0;
+}
+
+/* 桌面端右侧粘性目录 */
+.toc-aside {
+  position: sticky;
+  top: 92px;
+  max-height: calc(100vh - 124px);
+  display: flex;
+  flex-direction: column;
+  animation: detail-rise-in 0.58s cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+}
+.toc-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 124px);
+  padding: 16px 12px 16px 16px;
+  border-radius: 20px;
+  background: var(--md-surface-container-low);
+}
+.toc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-right: 4px;
+}
+.toc-head span {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+.toc-head small {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding-right: 4px;
+  border-left: 1px solid rgba(20, 20, 19, 0.1);
+}
+.toc-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-left: -1px;
+  padding: 6px 10px 6px 12px;
+  border-left: 2px solid transparent;
+  border-radius: 0 10px 10px 0;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  transition:
+    color 0.18s ease,
+    background-color 0.18s var(--md-ease),
+    border-color 0.18s var(--md-ease),
+    transform 0.18s var(--md-ease);
+}
+.toc-item.is-d0 {
+  font-weight: 500;
+}
+.toc-item.is-d1 {
+  padding-left: 22px;
+  font-size: 12.5px;
+}
+.toc-item.is-d2 {
+  padding-left: 32px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.toc-item.is-d3 {
+  padding-left: 42px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.toc-item:hover {
+  color: var(--color-ink);
+  background: rgba(20, 20, 19, 0.04);
+}
+.toc-item:active {
+  transform: scale3d(0.985, 0.985, 1);
+}
+.toc-item.is-active {
+  border-left-color: var(--dm-accent, var(--color-accent));
+  background: rgba(91, 122, 74, 0.1);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.toc-item__text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* 移动端页内折叠目录（仅 < 1120px 显示） */
+.mobile-toc {
+  display: none;
+  margin-bottom: 24px;
+  border-radius: 18px;
+  background: var(--md-surface-container-low);
+  overflow: hidden;
+}
+.mobile-toc__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  text-align: left;
+  transition: background-color 0.18s ease;
+}
+.mobile-toc__head:hover {
+  background: rgba(20, 20, 19, 0.035);
+}
+.mobile-toc__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.mobile-toc__ico {
+  color: var(--dm-accent, var(--color-accent));
+}
+.mobile-toc__count {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--md-surface-container);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+.mobile-toc__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-muted);
+}
+.mobile-toc__current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 44vw;
+  font-size: 12.5px;
+}
+.mobile-toc__caret {
+  flex-shrink: 0;
+  transform: rotate(90deg);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mobile-toc__caret.is-open {
+  transform: rotate(270deg);
+}
+.mobile-toc__body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+.mobile-toc.is-open .mobile-toc__body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.mobile-toc__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.mobile-toc__list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid rgba(20, 20, 19, 0.08);
+}
+.mobile-toc__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  transition:
+    background-color 0.16s var(--md-ease),
+    color 0.16s ease,
+    transform 0.16s var(--md-ease);
+}
+.mobile-toc__item.is-d1 {
+  padding-left: 22px;
+  font-size: 13px;
+}
+.mobile-toc__item.is-d2 {
+  padding-left: 34px;
+  font-size: 12.5px;
+}
+.mobile-toc__item.is-d3 {
+  padding-left: 46px;
+  font-size: 12.5px;
+}
+.mobile-toc__item:hover {
+  background: rgba(20, 20, 19, 0.045);
+  color: var(--color-ink);
+}
+.mobile-toc__item:active {
+  transform: scale3d(0.985, 0.985, 1);
+}
+.mobile-toc__item.is-active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-weight: 600;
+}
+.mobile-toc__dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.38;
+}
+.mobile-toc__item.is-active .mobile-toc__dot {
+  opacity: 1;
+}
+.mobile-toc__text {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
 /* ===== Markdown 与 KaTeX 编辑排版 ===== */
 .article-prose {
   max-width: 760px;
@@ -816,6 +1374,7 @@ onBeforeUnmount(() => {
   color: var(--color-ink);
   letter-spacing: -0.022em;
   line-height: 1.3;
+  scroll-margin-top: 88px;
   word-break: normal;
   overflow-wrap: anywhere;
   text-wrap: wrap;
@@ -1116,11 +1675,165 @@ onBeforeUnmount(() => {
   color: var(--color-ink);
 }
 
+/* 移动端悬浮目录胶囊与底部抽屉（< 1120px 显示） */
+.toc-fab {
+  display: none;
+}
+.toc-sheet-backdrop {
+  display: none;
+}
+
+@media (max-width: 1119px) {
+  .article-shell.has-toc {
+    max-width: 920px;
+  }
+  .back-row.has-toc {
+    max-width: 920px;
+  }
+  .article-body-layout.has-toc {
+    display: block;
+    max-width: 760px;
+  }
+  .toc-aside {
+    display: none;
+  }
+  .mobile-toc {
+    display: block;
+  }
+  .toc-fab {
+    position: fixed;
+    right: 16px;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    z-index: 42;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 15px 0 13px;
+    border-radius: 9999px;
+    background: rgba(250, 249, 245, 0.86);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    color: var(--color-ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: var(--md-elev-2), 0 0 0 1px rgba(20, 20, 19, 0.08);
+    transition:
+      transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+      background-color 0.18s ease,
+      box-shadow 0.2s ease;
+  }
+  .toc-fab:hover {
+    background: rgba(255, 255, 255, 0.94);
+  }
+  .toc-fab:active {
+    transform: scale3d(0.95, 0.95, 1);
+  }
+  .toc-fab-enter-active {
+    transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .toc-fab-leave-active {
+    transition: opacity 0.16s ease, transform 0.16s ease;
+  }
+  .toc-fab-enter-from,
+  .toc-fab-leave-to {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.94);
+  }
+
+  .toc-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(20, 20, 19, 0.36);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .toc-sheet {
+    width: 100%;
+    max-width: 560px;
+    max-height: 74vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 24px 24px 0 0;
+    background: var(--dm-canvas, var(--color-canvas));
+    box-shadow: var(--md-elev-3);
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  .toc-sheet__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 16px 12px 20px;
+    border-bottom: 1px solid rgba(20, 20, 19, 0.08);
+  }
+  .toc-sheet__head > div {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .toc-sheet__head strong {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .toc-sheet__head small {
+    font-size: 12.5px;
+    color: var(--color-muted);
+  }
+  .toc-sheet__close {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    color: var(--color-text-secondary);
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+  .toc-sheet__close:hover {
+    background: var(--md-state-hover);
+    color: var(--color-ink);
+  }
+  .toc-sheet__list {
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .toc-sheet-enter-active {
+    transition: opacity 0.22s ease;
+  }
+  .toc-sheet-leave-active {
+    transition: opacity 0.16s ease;
+  }
+  .toc-sheet-enter-active .toc-sheet {
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .toc-sheet-leave-active .toc-sheet {
+    transition: transform 0.18s ease-in;
+  }
+  .toc-sheet-enter-from,
+  .toc-sheet-leave-to {
+    opacity: 0;
+  }
+  .toc-sheet-enter-from .toc-sheet,
+  .toc-sheet-leave-to .toc-sheet {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skel,
   .article-head,
   .article-cover,
   .article-prose,
+  .toc-aside,
   .related-block {
     animation: none;
   }
@@ -1129,7 +1842,17 @@ onBeforeUnmount(() => {
   .read-more__arrow,
   .back-pill,
   .back-pill__ico,
-  .pill-btn {
+  .pill-btn,
+  .toc-item,
+  .mobile-toc__head,
+  .mobile-toc__caret,
+  .mobile-toc__body,
+  .mobile-toc__item,
+  .toc-fab,
+  .toc-sheet-enter-active,
+  .toc-sheet-leave-active,
+  .toc-sheet-enter-active .toc-sheet,
+  .toc-sheet-leave-active .toc-sheet {
     transition: none;
   }
   .related-card:hover,
@@ -1138,7 +1861,10 @@ onBeforeUnmount(() => {
   .related-card:hover .read-more__arrow,
   .back-pill:active,
   .back-pill:hover .back-pill__ico,
-  .pill-btn:active {
+  .pill-btn:active,
+  .toc-item:active,
+  .mobile-toc__item:active,
+  .toc-fab:active {
     transform: none;
   }
 }
