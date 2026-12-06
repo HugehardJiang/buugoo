@@ -53,6 +53,7 @@ const mobileSheetOpen = ref(false)
 const showFloatingToc = ref(false)
 
 const hasToc = computed(() => tocItems.value.length > 0)
+const hasArticleHero = computed(() => Boolean(post.value && !loading.value && !notFound.value && !loadError.value))
 const activeTocLabel = computed(
   () => tocItems.value.find((item) => item.id === activeTocId.value)?.text || tocItems.value[0]?.text || '',
 )
@@ -241,12 +242,15 @@ function updateScrollProgress() {
   publicHeaderScrolled.value = top > 12
   if (!post.value || loading.value || notFound.value || loadError.value) {
     el.style.setProperty('--read-progress', '0')
+    el.style.setProperty('--hero-parallax', '0px')
     showFloatingToc.value = false
     return
   }
   const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
   const progress = maxScroll > 8 ? Math.min(1, Math.max(0, top / maxScroll)) : 0
   el.style.setProperty('--read-progress', progress.toFixed(4))
+  const parallax = Math.min(44, Math.max(0, top * 0.16))
+  el.style.setProperty('--hero-parallax', `${parallax.toFixed(1)}px`)
 
   const inlineToc = mobileTocElRef.value
   if (inlineToc && hasToc.value) {
@@ -438,8 +442,16 @@ watch(
   { immediate: true },
 )
 
+watch(
+  hasArticleHero,
+  (v) => {
+    publicHeaderTransparent.value = v
+  },
+  { immediate: true },
+)
+
 onMounted(() => {
-  publicHeaderTransparent.value = false
+  publicHeaderTransparent.value = hasArticleHero.value
   window.addEventListener('resize', updateScrollProgress, { passive: true })
   window.addEventListener('keydown', onWindowKeydown)
   updateScrollProgress()
@@ -453,17 +465,90 @@ onBeforeUnmount(() => {
   scrollRaf = 0
   window.removeEventListener('resize', updateScrollProgress)
   window.removeEventListener('keydown', onWindowKeydown)
+  publicHeaderTransparent.value = false
   publicHeaderScrolled.value = false
 })
 </script>
 
 <template>
   <div ref="root" class="site" @scroll.passive="onSiteScroll">
-    <div v-if="post && !loading && !notFound && !loadError" class="read-progress" aria-hidden="true">
+    <div v-if="hasArticleHero" class="read-progress" aria-hidden="true">
       <span class="read-progress__bar" />
     </div>
-    <main class="wrap detail-main">
-      <div class="back-row" :class="{ 'has-toc': hasToc }">
+
+    <!-- 全宽封面背景 Hero（无框渐进白色高斯模糊 + 顶部/底部无痕融合） -->
+    <section
+      v-if="hasArticleHero && post"
+      class="article-hero"
+      :class="{ 'has-photo': Boolean(resolveCoverSrc(post)) }"
+    >
+      <div class="article-hero__bg" aria-hidden="true">
+        <img
+          v-if="resolveCoverSrc(post)"
+          :src="resolveCoverSrc(post)"
+          :alt="post.title"
+          class="article-hero__img"
+          fetchpriority="high"
+          decoding="async"
+          @error="onCoverError(post.slug)"
+        />
+        <div v-else class="cover-art cover-art--hero" :class="coverThemeClass(post.cover_theme, 0)">
+          <svg class="cover-art__geo" viewBox="0 0 1440 640" preserveAspectRatio="xMidYMid slice" fill="none">
+            <circle cx="1140" cy="150" r="260" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.3" />
+            <circle cx="1140" cy="150" r="154" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.3" />
+            <path d="M40 520 C 360 340, 740 460, 1400 180" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5" />
+            <circle cx="380" cy="420" r="7" fill="currentColor" fill-opacity="0.55" />
+          </svg>
+        </div>
+      </div>
+      <div class="article-hero__blur" aria-hidden="true" />
+      <div class="article-hero__scrim" aria-hidden="true" />
+      <div class="wrap article-hero__content">
+        <div class="article-hero__inner" :class="{ 'has-toc': hasToc }">
+          <div class="back-row back-row--hero">
+            <RouterLink to="/posts" class="back-pill back-pill--glass" @pointerenter="onPostsListHover" @focus="onPostsListHover">
+              <Icon name="chevron" :size="14" class="back-pill__ico" />
+              <span>返回文章列表</span>
+            </RouterLink>
+          </div>
+
+          <header class="article-head article-head--hero">
+            <div class="post-meta">
+              <RouterLink
+                v-if="post.category"
+                :to="{ path: '/posts', query: { category: post.category } }"
+                class="post-cat"
+              >
+                {{ post.category }}
+              </RouterLink>
+              <time v-if="post.published_at || post.created_at" :datetime="post.published_at || post.created_at">
+                {{ formatDate(post.published_at || post.created_at) }}
+              </time>
+              <span v-if="post.author">作者 · {{ post.author }}</span>
+              <span>预计阅读 {{ readingMinutes }} 分钟</span>
+              <span>阅读 {{ formatViewCount(post.view_count) }}</span>
+            </div>
+
+            <h1>{{ post.title }}</h1>
+            <p v-if="post.summary" class="article-summary">{{ post.summary }}</p>
+
+            <div v-if="post.tags && post.tags.length" class="article-tags">
+              <RouterLink
+                v-for="tag in post.tags"
+                :key="tag"
+                :to="{ path: '/posts', query: { tag } }"
+                class="tag-chip"
+              >
+                #{{ tag }}
+              </RouterLink>
+            </div>
+          </header>
+        </div>
+      </div>
+    </section>
+
+    <main class="wrap detail-main" :class="{ 'detail-main--post': hasArticleHero }">
+      <div v-if="!hasArticleHero" class="back-row">
         <RouterLink to="/posts" class="back-pill" @pointerenter="onPostsListHover" @focus="onPostsListHover">
           <Icon name="chevron" :size="14" class="back-pill__ico" />
           <span>返回文章列表</span>
@@ -508,58 +593,6 @@ onBeforeUnmount(() => {
       <!-- 文章正文 -->
       <template v-else-if="post">
         <article class="article-shell" :class="{ 'has-toc': hasToc }">
-          <header class="article-head">
-            <div class="post-meta">
-              <RouterLink
-                v-if="post.category"
-                :to="{ path: '/posts', query: { category: post.category } }"
-                class="post-cat"
-              >
-                {{ post.category }}
-              </RouterLink>
-              <time v-if="post.published_at || post.created_at" :datetime="post.published_at || post.created_at">
-                {{ formatDate(post.published_at || post.created_at) }}
-              </time>
-              <span v-if="post.author">作者 · {{ post.author }}</span>
-              <span>预计阅读 {{ readingMinutes }} 分钟</span>
-              <span>阅读 {{ formatViewCount(post.view_count) }}</span>
-            </div>
-
-            <h1>{{ post.title }}</h1>
-            <p v-if="post.summary" class="article-summary">{{ post.summary }}</p>
-
-            <div v-if="post.tags && post.tags.length" class="article-tags">
-              <RouterLink
-                v-for="tag in post.tags"
-                :key="tag"
-                :to="{ path: '/posts', query: { tag } }"
-                class="tag-chip"
-              >
-                #{{ tag }}
-              </RouterLink>
-            </div>
-          </header>
-
-          <figure class="article-cover">
-            <img
-              v-if="resolveCoverSrc(post)"
-              :src="resolveCoverSrc(post)"
-              :alt="post.title"
-              fetchpriority="high"
-              decoding="async"
-              @error="onCoverError(post.slug)"
-            />
-            <div v-else class="cover-art" :class="coverThemeClass(post.cover_theme, 0)" aria-hidden="true">
-              <svg class="cover-art__geo" viewBox="0 0 960 540" fill="none">
-                <circle cx="760" cy="130" r="210" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.3" />
-                <circle cx="760" cy="130" r="126" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.3" />
-                <path d="M56 440 C 260 300, 480 390, 900 176" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5" />
-                <circle cx="272" cy="364" r="6" fill="currentColor" fill-opacity="0.55" />
-              </svg>
-              <span class="cover-art__label">{{ post.category || name }}</span>
-            </div>
-          </figure>
-
           <div class="article-body-layout" :class="{ 'has-toc': hasToc }">
             <div class="article-main-col">
               <!-- 移动端与窄屏页内折叠目录 -->
@@ -868,18 +901,112 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.28);
 }
 
+/* ===== 全宽封面背景 Hero（无框渐进白色高斯模糊 + 顶部/底部无痕融合） ===== */
+.article-hero {
+  position: relative;
+  width: 100%;
+  min-height: clamp(420px, 54vh, 570px);
+  padding: 112px 0 40px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: var(--dm-canvas, var(--color-canvas));
+}
+.article-hero__bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.article-hero__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  transform: translate3d(0, var(--hero-parallax, 0px), 0) scale(1.06);
+  will-change: transform;
+}
+.cover-art--hero {
+  padding: 0;
+  transform: translate3d(0, var(--hero-parallax, 0px), 0) scale(1.04);
+  will-change: transform;
+}
+.article-hero__blur {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(22px) saturate(1.14);
+  backdrop-filter: blur(22px) saturate(1.14);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.24) 0%,
+    rgba(0, 0, 0, 0.08) 24%,
+    rgba(0, 0, 0, 0.72) 54%,
+    #000 78%,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.24) 0%,
+    rgba(0, 0, 0, 0.08) 24%,
+    rgba(0, 0, 0, 0.72) 54%,
+    #000 78%,
+    #000 100%
+  );
+}
+.article-hero__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 86% 76% at 32% 76%,
+      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.78) 0%,
+      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.34) 54%,
+      transparent 82%
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.86) 0%,
+      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.34) 18%,
+      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.22) 34%,
+      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.68) 58%,
+      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.92) 82%,
+      rgb(var(--dm-canvas-rgb, 250, 249, 245)) 100%
+    );
+}
+.article-hero__content {
+  position: relative;
+  z-index: 3;
+}
+.article-hero__inner {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.article-hero__inner.has-toc {
+  max-width: 1048px;
+}
+
 /* ===== 文章主体 ===== */
 .detail-main {
   padding-top: 96px;
   padding-bottom: 84px;
+}
+.detail-main--post {
+  padding-top: 24px;
 }
 
 .back-row {
   max-width: 920px;
   margin: 0 auto 28px;
 }
-.back-row.has-toc {
-  max-width: 1048px;
+.back-row--hero {
+  max-width: none;
+  margin: 0 0 22px;
 }
 .back-pill {
   display: inline-flex;
@@ -894,7 +1021,19 @@ onBeforeUnmount(() => {
   transition:
     background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     color 0.18s ease,
+    box-shadow 0.18s ease,
     transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.back-pill--glass {
+  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.54);
+  -webkit-backdrop-filter: blur(12px) saturate(1.12);
+  backdrop-filter: blur(12px) saturate(1.12);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.08);
+}
+.back-pill--glass:hover {
+  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.82);
+  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.14);
 }
 .back-pill:hover {
   background: rgba(20, 20, 19, 0.05);
@@ -934,6 +1073,48 @@ onBeforeUnmount(() => {
   max-width: 780px;
   margin: 0 auto 36px;
   animation: detail-rise-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.article-head--hero {
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.article-head--hero h1 {
+  text-shadow: 0 1px 18px rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.88);
+}
+.article-head--hero .post-meta {
+  color: rgba(20, 20, 19, 0.72);
+  text-shadow: 0 1px 10px rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.85);
+}
+.article-head--hero .post-cat {
+  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.08);
+  color: var(--color-ink);
+}
+.article-head--hero .post-cat:hover {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+.article-head--hero .article-summary {
+  color: rgba(20, 20, 19, 0.82);
+  text-shadow: 0 1px 14px rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.85);
+}
+.article-head--hero .tag-chip {
+  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.68);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.07);
+  color: rgba(20, 20, 19, 0.78);
+}
+.article-head--hero .tag-chip:hover {
+  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.92);
+  color: var(--color-ink);
 }
 
 .post-meta {
@@ -1684,10 +1865,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1119px) {
-  .article-shell.has-toc {
-    max-width: 920px;
+  .article-hero__inner.has-toc {
+    max-width: 760px;
   }
-  .back-row.has-toc {
+  .article-shell.has-toc {
     max-width: 920px;
   }
   .article-body-layout.has-toc {
@@ -1864,7 +2045,9 @@ onBeforeUnmount(() => {
   .pill-btn:active,
   .toc-item:active,
   .mobile-toc__item:active,
-  .toc-fab:active {
+  .toc-fab:active,
+  .article-hero__img,
+  .cover-art--hero {
     transform: none;
   }
 }
@@ -1881,9 +2064,22 @@ onBeforeUnmount(() => {
     padding-left: 20px;
     padding-right: 20px;
   }
+  .article-hero {
+    min-height: 340px;
+    padding: 88px 0 28px;
+  }
+  .back-row--hero {
+    margin-bottom: 16px;
+  }
+  .article-head--hero {
+    padding: 0;
+  }
   .detail-main {
     padding-top: 84px;
     padding-bottom: 56px;
+  }
+  .detail-main--post {
+    padding-top: 16px;
   }
   .article-cover {
     border-radius: 18px;
