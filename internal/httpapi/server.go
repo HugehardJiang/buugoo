@@ -97,6 +97,8 @@ type server struct {
 	log         *slog.Logger
 	console     *consoleSessions
 	redeemGuard redeemGuard
+	cmsView     cmsViewGuard
+	cmsCache    cmsPublicCache
 	live        *liveHub
 	apiLimit    apiLimits
 }
@@ -144,7 +146,10 @@ func New(d Deps) http.Handler {
 
 	e.GET("/healthz", s.healthz)
 
-	api := e.Group("/api/v1", middleware.BodyLimit("1M"), s.maintenance)
+	api := e.Group("/api/v1", middleware.BodyLimit("1M"), s.maintenance, middleware.GzipWithConfig(middleware.GzipConfig{
+		Level:   5,
+		Skipper: skipAPIGzip,
+	}))
 	api.GET("/meta", s.meta)
 
 	// 登录与注册按 IP 限速，防止暴力破解。
@@ -282,7 +287,7 @@ func New(d Deps) http.Handler {
 	s.routeExtensions(e, api, priv, console)
 	s.routeBilling(api, priv, console)
 	s.routeNotices(priv, console)
-	s.routeCMS(api, console)
+	s.routeCMS(e, api, console)
 	s.routeTasks(priv)
 	s.routeAPI(e, priv, console)
 	if s.Characters != nil {
@@ -329,6 +334,22 @@ func New(d Deps) http.Handler {
 	s.routeSEO(e)
 	s.mountWeb(e)
 	return e
+}
+
+// skipAPIGzip 跳过所有流式接口（SSE）和二进制上传/媒体下载路径，避免压缩缓冲破坏实时输出。
+func skipAPIGzip(c echo.Context) bool {
+	if strings.Contains(strings.ToLower(c.Request().Header.Get(echo.HeaderAccept)), "text/event-stream") {
+		return true
+	}
+	p := c.Request().URL.Path
+	return strings.HasPrefix(p, "/media/") ||
+		strings.HasPrefix(p, "/api/v1/uploads") ||
+		strings.Contains(p, "/uploads/") ||
+		strings.HasSuffix(p, "/chat") ||
+		strings.HasSuffix(p, "/regenerate") ||
+		strings.HasSuffix(p, "/live") ||
+		strings.Contains(p, "/stream") ||
+		strings.Contains(p, "/events")
 }
 
 func (s *server) requestLogger() echo.MiddlewareFunc {
@@ -500,7 +521,7 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusNotFound, Code: "not_found", Message: err.Error()}
 	case errors.As(err, &cmsErr):
 		return &apiError{Status: http.StatusBadRequest, Code: "invalid_input", Message: cmsErr.Msg}
-	case errors.Is(err, cms.ErrNotFound):
+	case errors.Is(err, cms.ErrNotFound), errors.Is(err, cms.ErrMediaNotFound):
 		return &apiError{Status: http.StatusNotFound, Code: "not_found", Message: err.Error()}
 	case errors.Is(err, cms.ErrConflict):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error()}

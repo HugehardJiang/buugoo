@@ -3,20 +3,28 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../Icon.vue'
-import { api, type CmsPostSummary } from '../api'
+import { type CmsPostSummary } from '../api'
+import {
+  ensurePublicHomeConfig,
+  fetchCmsPostsCached,
+  formatViewCount,
+  getCachedCmsPosts,
+  prefetchPostDetail,
+  prefetchPublicRoute,
+  publicBrandName,
+  publicHeaderScrolled,
+  publicHeaderTransparent,
+  schedulePublicIdlePrefetch,
+} from '../publicSite'
 import { setPageSeo, toAbsoluteUrl } from '../seo'
-import { needsLogin, session } from '../session'
+import { needsLogin } from '../session'
 
 const route = useRoute()
 const router = useRouter()
 
-const name = computed(() => session.meta?.name ?? '布谷')
-const isLoggedIn = computed(() => !needsLogin())
-const canRegister = computed(() => (session.meta?.registration ?? 'closed') !== 'closed')
-const homeTo = computed(() => (isLoggedIn.value ? '/' : '/welcome'))
-const startTo = computed(() =>
-  isLoggedIn.value ? { path: '/' } : canRegister.value ? { path: '/login', query: { tab: 'register' } } : { path: '/login' },
-)
+const name = publicBrandName
+const homeTo = computed(() => (!needsLogin() ? '/' : '/welcome'))
+const siteEl = ref<HTMLElement | null>(null)
 
 const posts = ref<CmsPostSummary[]>([])
 const categories = ref<string[]>([])
@@ -30,7 +38,6 @@ const activeTag = ref('')
 const searchInput = ref('')
 const appliedQuery = ref('')
 
-const mobileMenuOpen = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const hasActiveFilter = computed(() => !!(activeCategory.value || activeTag.value || appliedQuery.value))
@@ -117,31 +124,64 @@ function clearFilters() {
 }
 
 let reqSeq = 0
+let scrollRaf = 0
+
+function onPostHover(slug: string) {
+  if (!slug) return
+  prefetchPublicRoute('post-detail')
+  prefetchPostDetail(slug)
+}
+
+function onHomeHover() {
+  if (homeTo.value === '/welcome') {
+    prefetchPublicRoute('welcome')
+  }
+}
+
 async function fetchPosts() {
   const seq = ++reqSeq
-  loading.value = true
+  const params = {
+    category: activeCategory.value || undefined,
+    tag: activeTag.value || undefined,
+    q: appliedQuery.value || undefined,
+  }
   loadError.value = ''
+
+  const cached = getCachedCmsPosts(params)
+  if (cached) {
+    posts.value = Array.isArray(cached.posts) ? cached.posts : []
+    categories.value = Array.isArray(cached.categories) ? cached.categories : []
+    tags.value = Array.isArray(cached.tags) ? cached.tags : []
+    loading.value = false
+  } else {
+    loading.value = true
+  }
+
   try {
-    const res = await api.cmsPosts({
-      category: activeCategory.value || undefined,
-      tag: activeTag.value || undefined,
-      q: appliedQuery.value || undefined,
-    })
+    const res = await fetchCmsPostsCached(params, { force: Boolean(cached) })
     if (seq !== reqSeq) return
     posts.value = Array.isArray(res.posts) ? res.posts : []
     categories.value = Array.isArray(res.categories) ? res.categories : []
     tags.value = Array.isArray(res.tags) ? res.tags : []
   } catch (e) {
     if (seq !== reqSeq) return
-    posts.value = []
-    loadError.value = e instanceof Error ? e.message : '暂时无法加载文章列表，请稍后重试。'
+    if (!cached) {
+      posts.value = []
+      loadError.value = e instanceof Error ? e.message : '暂时无法加载文章列表，请稍后重试。'
+    }
   } finally {
     if (seq === reqSeq) loading.value = false
   }
 }
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && mobileMenuOpen.value) mobileMenuOpen.value = false
+function updateScrollState() {
+  scrollRaf = 0
+  publicHeaderScrolled.value = (siteEl.value?.scrollTop ?? 0) > 12
+}
+
+function onSiteScroll() {
+  if (scrollRaf) return
+  scrollRaf = requestAnimationFrame(updateScrollState)
 }
 
 watch(
@@ -197,88 +237,22 @@ watch(
 )
 
 onMounted(() => {
-  window.addEventListener('keydown', onKeydown)
+  publicHeaderTransparent.value = false
+  updateScrollState()
+  schedulePublicIdlePrefetch()
+  void ensurePublicHomeConfig()
 })
 
 onBeforeUnmount(() => {
+  cancelAnimationFrame(scrollRaf)
+  scrollRaf = 0
   clearTimeout(searchTimer)
-  window.removeEventListener('keydown', onKeydown)
+  publicHeaderScrolled.value = false
 })
 </script>
 
 <template>
-  <div class="site">
-    <!-- 常驻 5 层渐进渐变模糊顶栏 -->
-    <header class="dm-header" :class="{ 'is-open': mobileMenuOpen }">
-      <div class="dm-header__blur" aria-hidden="true">
-        <div class="dm-header__blur-layer dm-header__blur-layer--1" />
-        <div class="dm-header__blur-layer dm-header__blur-layer--2" />
-        <div class="dm-header__blur-layer dm-header__blur-layer--3" />
-        <div class="dm-header__blur-layer dm-header__blur-layer--4" />
-        <div class="dm-header__blur-layer dm-header__blur-layer--5" />
-      </div>
-      <div class="dm-header__inner">
-        <div class="dm-header__left">
-          <button
-            type="button"
-            class="dm-menu-btn"
-            :aria-expanded="mobileMenuOpen"
-            aria-label="切换导航菜单"
-            @click="mobileMenuOpen = !mobileMenuOpen"
-          >
-            <Icon :name="mobileMenuOpen ? 'x' : 'menu'" :size="18" />
-          </button>
-          <RouterLink :to="homeTo" class="dm-brand" @click="mobileMenuOpen = false">
-            <img src="/logo.png" :alt="`${name}标志`" width="28" height="28" />
-            <strong>{{ name }}</strong>
-          </RouterLink>
-        </div>
-
-        <nav class="dm-nav" aria-label="主导航">
-          <RouterLink :to="homeTo" class="dm-nav__item">首页</RouterLink>
-          <RouterLink to="/posts" class="dm-nav__item is-active">文章</RouterLink>
-          <a href="https://arena.buugoo.com" target="_blank" rel="noopener noreferrer" class="dm-nav__item">
-            BuugooArena
-          </a>
-        </nav>
-
-        <div class="dm-actions">
-          <template v-if="isLoggedIn">
-            <RouterLink to="/" class="pill-btn pill-btn--ink pill-btn--sm">进入工作台</RouterLink>
-          </template>
-          <template v-else>
-            <RouterLink to="/login" class="pill-btn pill-btn--glass pill-btn--sm">登录</RouterLink>
-            <RouterLink v-if="canRegister" :to="startTo" class="pill-btn pill-btn--ink pill-btn--sm">注册</RouterLink>
-          </template>
-        </div>
-      </div>
-
-      <Transition name="dm-drawer">
-        <div v-if="mobileMenuOpen" class="dm-drawer" role="dialog" aria-label="移动端导航">
-          <nav class="dm-drawer__nav">
-            <RouterLink :to="homeTo" class="dm-drawer__link" @click="mobileMenuOpen = false">
-              <span>返回首页</span>
-              <Icon name="chevron" :size="16" />
-            </RouterLink>
-            <RouterLink to="/posts" class="dm-drawer__link" @click="mobileMenuOpen = false">
-              <span>全部文章</span>
-              <Icon name="chevron" :size="16" />
-            </RouterLink>
-            <a
-              href="https://arena.buugoo.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="dm-drawer__link"
-              @click="mobileMenuOpen = false"
-            >
-              <span>旗下评测 · BuugooArena</span>
-              <Icon name="chevron" :size="16" />
-            </a>
-          </nav>
-        </div>
-      </Transition>
-    </header>
-
+  <div ref="siteEl" class="site" @scroll.passive="onSiteScroll">
     <main class="wrap posts-main">
       <!-- 页面导言与搜索栏 -->
       <section class="posts-hero">
@@ -375,11 +349,14 @@ onBeforeUnmount(() => {
           :key="post.id"
           class="post-card-wrap"
           :class="{ 'post-card-wrap--featured': idx === 0 && !hasActiveFilter && posts.length >= 2 }"
+          :style="{ '--card-i': Math.min(idx, 11) }"
         >
           <RouterLink
             :to="`/posts/${post.slug}`"
             class="post-card"
             :class="{ 'post-card--featured': idx === 0 && !hasActiveFilter && posts.length >= 2 }"
+            @pointerenter="onPostHover(post.slug)"
+            @focus="onPostHover(post.slug)"
           >
             <div class="post-card__cover">
               <img
@@ -387,6 +364,7 @@ onBeforeUnmount(() => {
                 :src="resolveCoverSrc(post)"
                 :alt="post.title"
                 loading="lazy"
+                decoding="async"
                 @error="onCoverError(post.slug)"
               />
               <div v-else class="cover-art" :class="coverThemeClass(post.cover_theme, idx)" aria-hidden="true">
@@ -407,6 +385,7 @@ onBeforeUnmount(() => {
                 <time v-if="post.published_at || post.created_at" :datetime="post.published_at || post.created_at">
                   {{ formatDate(post.published_at || post.created_at) }}
                 </time>
+                <span class="post-views">阅读 {{ formatViewCount(post.view_count) }}</span>
               </div>
               <h2>{{ post.title }}</h2>
               <p v-if="post.summary" class="post-card__summary">{{ post.summary }}</p>
@@ -436,19 +415,19 @@ onBeforeUnmount(() => {
         </p>
         <div class="state-panel__actions">
           <button v-if="hasActiveFilter" type="button" class="pill-btn pill-btn--ink" @click="clearFilters">清除筛选</button>
-          <RouterLink :to="homeTo" class="pill-btn pill-btn--outline">返回首页</RouterLink>
+          <RouterLink :to="homeTo" class="pill-btn pill-btn--outline" @pointerenter="onHomeHover" @focus="onHomeHover">返回首页</RouterLink>
         </div>
       </section>
     </main>
 
     <footer class="dm-footer">
       <div class="wrap dm-footer__row">
-        <RouterLink :to="homeTo" class="dm-brand dm-brand--foot">
+        <RouterLink :to="homeTo" class="dm-brand dm-brand--foot" @pointerenter="onHomeHover" @focus="onHomeHover">
           <img src="/logo.png" :alt="`${name}标志`" width="22" height="22" />
           <strong>{{ name }}</strong>
         </RouterLink>
         <div class="dm-footer__links">
-          <RouterLink :to="homeTo">首页</RouterLink>
+          <RouterLink :to="homeTo" @pointerenter="onHomeHover" @focus="onHomeHover">首页</RouterLink>
           <a href="/rss.xml" target="_blank" rel="noopener noreferrer">RSS 订阅</a>
           <a href="https://arena.buugoo.com" target="_blank" rel="noopener noreferrer">BuugooArena</a>
         </div>
@@ -462,7 +441,8 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  background: var(--color-canvas);
+  scrollbar-gutter: stable;
+  background: var(--dm-canvas, var(--color-canvas));
   color: var(--color-ink);
 }
 
@@ -483,108 +463,6 @@ onBeforeUnmount(() => {
   padding-right: 72px;
 }
 
-/* ===== 常驻 5 层渐进渐变模糊顶栏 ===== */
-.dm-header {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  height: 64px;
-  border-bottom: 0;
-}
-.dm-header__blur {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 80px;
-  z-index: 0;
-  pointer-events: none;
-}
-.dm-header__blur::after {
-  content: '';
-  position: absolute;
-  top: -16px;
-  left: 0;
-  right: 0;
-  bottom: -10px;
-  pointer-events: none;
-  filter: blur(12px);
-  background: linear-gradient(
-    to bottom,
-    rgba(250, 249, 245, 1) 0%,
-    rgba(250, 249, 245, 0.85) 20%,
-    rgba(250, 249, 245, 0.55) 45%,
-    rgba(250, 249, 245, 0.3) 70%,
-    rgba(250, 249, 245, 0) 100%
-  );
-}
-.dm-header__blur-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: transparent;
-  -webkit-backdrop-filter: blur(var(--hb-blur));
-  backdrop-filter: blur(var(--hb-blur));
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: 100% 100%;
-  mask-repeat: no-repeat;
-  mask-size: 100% 100%;
-}
-.dm-header__blur-layer--1 {
-  --hb-blur: 4px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, #000 60%, #000 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, #000 60%, #000 80%, transparent 100%);
-}
-.dm-header__blur-layer--2 {
-  --hb-blur: 6px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 20%, #000 40%, #000 60%, transparent 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 20%, #000 40%, #000 60%, transparent 80%, transparent 100%);
-}
-.dm-header__blur-layer--3 {
-  --hb-blur: 10px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 40%, transparent 60%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 40%, transparent 60%, transparent 100%);
-}
-.dm-header__blur-layer--4 {
-  --hb-blur: 18px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 40%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 40%, transparent 100%);
-}
-.dm-header__blur-layer--5 {
-  --hb-blur: 34px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 20%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 20%, transparent 100%);
-}
-
-.dm-header__inner {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  max-width: 1440px;
-  height: 64px;
-  margin: 0 auto;
-  padding: 0 72px;
-}
-.dm-header__left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.dm-menu-btn {
-  display: none;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.42);
-  border: 1px solid rgba(20, 20, 19, 0.1);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
 .dm-brand {
   display: inline-flex;
   align-items: center;
@@ -593,73 +471,10 @@ onBeforeUnmount(() => {
   text-decoration: none;
 }
 .dm-brand strong {
-  font-family: var(--font-sans);
+  font-family: var(--dm-heading-font, var(--font-sans));
   font-size: 18px;
   font-weight: 500;
   letter-spacing: -0.02em;
-}
-.dm-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.dm-nav__item {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 9999px;
-  color: var(--color-ink);
-  font-size: 14px;
-  font-weight: 400;
-  text-decoration: none;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
-}
-.dm-nav__item:hover,
-.dm-nav__item.is-active {
-  background: rgba(250, 249, 245, 0.85);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.12);
-}
-.dm-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dm-drawer {
-  position: absolute;
-  top: 64px;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  padding: 14px 20px 20px;
-  background: rgba(250, 249, 245, 0.95);
-  -webkit-backdrop-filter: blur(22px);
-  backdrop-filter: blur(22px);
-  border-bottom: 1px solid rgba(20, 20, 19, 0.08);
-}
-.dm-drawer__nav {
-  display: grid;
-  gap: 4px;
-}
-.dm-drawer__link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  border-radius: 14px;
-  color: var(--color-ink);
-  font-size: 15.5px;
-  font-weight: 500;
-}
-.dm-drawer-enter-active,
-.dm-drawer-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-.dm-drawer-enter-from,
-.dm-drawer-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
 }
 
 /* 胶囊按钮 */
@@ -676,7 +491,13 @@ onBeforeUnmount(() => {
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.pill-btn:active {
+  transform: scale3d(0.975, 0.975, 1);
 }
 .pill-btn--sm {
   height: 36px;
@@ -724,7 +545,7 @@ onBeforeUnmount(() => {
 
 /* ===== 页面主体 ===== */
 .posts-main {
-  padding-top: 48px;
+  padding-top: 112px;
   padding-bottom: 84px;
 }
 
@@ -736,6 +557,7 @@ onBeforeUnmount(() => {
   gap: 24px 36px;
   padding-bottom: 36px;
   border-bottom: 1px solid rgba(20, 20, 19, 0.07);
+  animation: posts-rise-in 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .posts-hero__copy {
   max-width: 680px;
@@ -820,6 +642,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 14px;
   padding: 24px 0 32px;
+  animation: posts-rise-in 0.54s cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
 }
 .filter-row {
   display: flex;
@@ -835,12 +658,19 @@ onBeforeUnmount(() => {
   font-weight: 500;
   color: var(--color-text-secondary);
   background: transparent;
-  transition: background-color 0.18s var(--md-ease), color 0.18s var(--md-ease), border-color 0.18s var(--md-ease);
+  transition:
+    background-color 0.18s var(--md-ease),
+    color 0.18s var(--md-ease),
+    border-color 0.18s var(--md-ease),
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .filter-pill:hover {
   color: var(--color-ink);
   background: var(--md-state-hover);
   border-color: rgba(20, 20, 19, 0.24);
+}
+.filter-pill:active {
+  transform: scale3d(0.96, 0.96, 1);
 }
 .filter-pill.is-active {
   background: var(--md-primary-container);
@@ -872,11 +702,17 @@ onBeforeUnmount(() => {
   font-size: 13px;
   color: var(--color-text-secondary);
   background: var(--md-surface-container-low);
-  transition: background-color 0.18s var(--md-ease), color 0.18s var(--md-ease);
+  transition:
+    background-color 0.18s var(--md-ease),
+    color 0.18s var(--md-ease),
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .tag-chip:hover {
   color: var(--color-ink);
   background: var(--md-surface-container);
+}
+.tag-chip:active {
+  transform: scale3d(0.96, 0.96, 1);
 }
 .tag-chip.is-active {
   background: var(--md-primary-container);
@@ -905,9 +741,34 @@ onBeforeUnmount(() => {
 .post-card-wrap {
   display: flex;
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
+  animation: posts-card-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-i, 0) * 45ms) both;
 }
 .post-card-wrap--featured {
   grid-column: 1 / -1;
+}
+
+@keyframes posts-rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes posts-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 .post-card {
@@ -920,12 +781,18 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-decoration: none;
   color: inherit;
-  transition: transform 0.28s var(--md-ease), background-color 0.22s var(--md-ease), box-shadow 0.28s var(--md-ease);
+  transition:
+    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.22s var(--md-ease),
+    box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .post-card:hover {
-  transform: translateY(-2px);
+  transform: translate3d(0, -4px, 0);
   background: var(--md-surface-container-lowest);
   box-shadow: var(--md-elev-2);
+}
+.post-card:active {
+  transform: translate3d(0, -1px, 0) scale3d(0.992, 0.992, 1);
 }
 
 .post-card--featured {
@@ -959,10 +826,10 @@ onBeforeUnmount(() => {
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), filter 0.35s ease;
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
 }
 .post-card:hover .post-card__cover img {
-  transform: scale3d(1.04, 1.04, 1);
+  transform: scale3d(1.045, 1.045, 1);
   filter: contrast(1.04) brightness(0.98);
 }
 
@@ -995,6 +862,9 @@ onBeforeUnmount(() => {
 .post-flag {
   color: var(--color-accent-active);
   font-weight: 500;
+}
+.post-views {
+  color: var(--color-muted);
 }
 
 .post-card h2 {
@@ -1045,10 +915,10 @@ onBeforeUnmount(() => {
   margin-left: auto;
 }
 .read-more__arrow {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .post-card:hover .read-more__arrow {
-  transform: translateX(4px);
+  transform: translate3d(4px, 0, 0);
 }
 
 /* 5 种 DeepMind 风格抽象几何渐变封面 */
@@ -1213,30 +1083,38 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skel {
+  .skel,
+  .posts-hero,
+  .filter-bar,
+  .post-card-wrap {
     animation: none;
   }
   .post-card,
   .post-card__cover img,
   .cover-art,
   .read-more__arrow,
+  .filter-pill,
+  .tag-chip,
   .pill-btn {
     transition: none;
   }
   .post-card:hover,
+  .post-card:active,
   .post-card:hover .post-card__cover img,
   .post-card:hover .cover-art,
-  .post-card:hover .read-more__arrow {
+  .post-card:hover .read-more__arrow,
+  .filter-pill:active,
+  .tag-chip:active,
+  .pill-btn:active {
     transform: none;
     filter: none;
   }
 }
 
-@media (max-width: 1024px) {
-  .wrap,
-  .dm-header__inner {
-    padding-left: 36px;
-    padding-right: 36px;
+@media (max-width: 1080px) {
+  .wrap {
+    padding-left: 40px;
+    padding-right: 40px;
   }
   .posts-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1254,26 +1132,16 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .dm-menu-btn {
-    display: inline-flex;
-  }
-  .dm-nav {
-    display: none;
+  .wrap {
+    padding-left: 20px;
+    padding-right: 20px;
   }
   .posts-main {
-    padding-top: 28px;
+    padding-top: 92px;
     padding-bottom: 56px;
   }
   .search-bar {
     width: 100%;
-  }
-}
-
-@media (max-width: 768px) {
-  .wrap,
-  .dm-header__inner {
-    padding-left: 20px;
-    padding-right: 20px;
   }
 }
 

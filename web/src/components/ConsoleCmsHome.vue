@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // 管理后台 → 官网首页：高自由度编排公开首页的布局、主题配色、焦点竖卡、动态、能力书架、交互舞台、自定义区与页脚。
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ApiError } from '../api'
+import { ApiError, type CmsMedia } from '../api'
 import { toast } from '../toast'
+import CmsImageUrlInput from './CmsImageUrlInput.vue'
+import CmsMediaPickerModal from './CmsMediaPickerModal.vue'
 import Modal from './Modal.vue'
 
 type HomeHeroHeight = 'full' | 'compact'
@@ -176,7 +178,7 @@ interface HomeConfigResp {
   is_default?: boolean
 }
 
-const props = defineProps<{ call: <T>(method: string, path: string, body?: unknown) => Promise<T> }>()
+const props = defineProps<{ call: <T>(method: string, path: string, body?: unknown) => Promise<T>; token: string }>()
 
 const TABS: { key: EditorTab; label: string }[] = [
   { key: 'layout', label: '布局与主题' },
@@ -263,6 +265,20 @@ const jsonModalOpen = ref(false)
 const jsonImportText = ref('')
 const jsonError = ref('')
 const collapsed = reactive<Record<string, boolean>>({})
+
+const mediaPickerApply = ref<((url: string) => void) | null>(null)
+const mediaPickerTitle = ref('从图床选择配图')
+
+function openMediaPicker(title: string, apply: (url: string) => void) {
+  mediaPickerTitle.value = title
+  mediaPickerApply.value = apply
+}
+
+function onMediaSelected(media: CmsMedia) {
+  mediaPickerApply.value?.(media.url)
+  mediaPickerApply.value = null
+  toast('已填入图床图片')
+}
 
 function createEmptyConfig(): CmsHomeConfig {
   return {
@@ -1305,7 +1321,13 @@ onMounted(load)
           <div class="form-row">
             <div class="field">
               <label class="field__label" for="home-hero-bg">可选背景图 URL</label>
-              <input id="home-hero-bg" v-model="form.hero.bg_image_url" class="text-input mono" placeholder="支持 https:// 或 / 开头的站内路径，留空使用柔和光晕" />
+              <CmsImageUrlInput
+                v-model="form.hero.bg_image_url"
+                input-id="home-hero-bg"
+                :token="token"
+                placeholder="支持图片地址或 / 开头站内路径，留空使用柔和光晕"
+                @pick="openMediaPicker('选择主视觉背景图', (url) => (form.hero.bg_image_url = url))"
+              />
             </div>
             <div class="field">
               <label class="field__label" for="home-hero-overlay">背景暗化遮罩透明度（0–80%）</label>
@@ -1399,7 +1421,12 @@ onMounted(load)
                   </div>
                   <div class="field">
                     <label class="field__label">可选封面图 URL</label>
-                    <input v-model="card.image_url" class="text-input mono" placeholder="留空则使用精致色板纹理背景" />
+                    <CmsImageUrlInput
+                      v-model="card.image_url"
+                      :token="token"
+                      placeholder="留空则使用精致色板纹理背景"
+                      @pick="openMediaPicker('选择焦点竖卡封面图', (url) => (card.image_url = url))"
+                    />
                   </div>
                 </div>
 
@@ -1653,7 +1680,12 @@ onMounted(load)
                 <div class="form-row">
                   <div class="field">
                     <label class="field__label">舞台配图 URL（选填）</label>
-                    <input v-model="item.image_url" class="text-input mono" placeholder="舞台类型为 image 时展示大图" />
+                    <CmsImageUrlInput
+                      v-model="item.image_url"
+                      :token="token"
+                      placeholder="舞台类型为 image 时展示大图"
+                      @pick="openMediaPicker('选择交互舞台配图', (url) => (item.image_url = url))"
+                    />
                   </div>
                   <div class="field">
                     <label class="field__label">舞台标题（选填）</label>
@@ -1735,7 +1767,12 @@ onMounted(load)
                   </div>
                   <div class="field">
                     <label class="field__label">配图 URL（选填）</label>
-                    <input v-model="block.image_url" class="text-input mono" placeholder="支持 https:// 或 / 开头的站内路径" />
+                    <CmsImageUrlInput
+                      v-model="block.image_url"
+                      :token="token"
+                      placeholder="支持图片地址或 / 开头站内路径"
+                      @pick="openMediaPicker('选择自定义区块配图', (url) => (block.image_url = url))"
+                    />
                   </div>
                 </div>
 
@@ -1992,6 +2029,16 @@ onMounted(load)
         </button>
       </div>
     </Modal>
+
+    <CmsMediaPickerModal
+      :open="mediaPickerApply !== null"
+      :call="call"
+      :token="token"
+      kind="image"
+      :title="mediaPickerTitle"
+      @close="mediaPickerApply = null"
+      @select="onMediaSelected"
+    />
   </section>
 </template>
 

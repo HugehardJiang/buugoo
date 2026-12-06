@@ -14,5 +14,29 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const norm = id.replace(/\\/g, '/')
+          if (!norm.includes('/node_modules/')) return
+          if (
+            norm.includes('/node_modules/vue/') ||
+            norm.includes('/node_modules/vue-router/') ||
+            norm.includes('/node_modules/@vue/')
+          ) {
+            return 'vendor-vue'
+          }
+          if (norm.includes('/node_modules/markdown-it/') || norm.includes('/node_modules/dompurify/')) {
+            return 'vendor-markdown'
+          }
+          if (norm.includes('/node_modules/katex/')) {
+            return 'vendor-katex'
+          }
+          if (norm.includes('/node_modules/highlight.js/')) {
+            return 'vendor-hljs'
+          }
+        },
+      },
+    },
   },
 })

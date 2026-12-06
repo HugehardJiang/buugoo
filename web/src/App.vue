@@ -7,22 +7,23 @@ import { connectedCount, refreshChannels } from './channelState'
 import { activeConvId, navOpen, openConvHandler, recentConvs, recentQuery, searching, sidebarCollapsed, wideScreen } from './sidebarState'
 import Avatar from './components/Avatar.vue'
 import Lightbox from './components/Lightbox.vue'
+import PublicHeader from './components/PublicHeader.vue'
 import { memoriesUnlocked } from './memoryLock'
+import { isPublicSerifTheme, publicThemeStyle } from './publicSite'
 import { logout, needsLogin, session } from './session'
 import { toasts } from './toast'
-import { routeLoading } from './router'
+import { prefetchRouteByName, routeLoading } from './router'
 
 // 强制通知弹窗要用 Markdown 渲染，单独加载，不拖慢首屏。
 const NoticeGate = defineAsyncComponent(() => import('./components/NoticeGate.vue'))
 
 const route = useRoute()
 const router = useRouter()
+const isPublicSite = computed(() => route.name === 'welcome' || route.name === 'posts' || route.name === 'post-detail')
 const inWorkspace = computed(
   () =>
+    !isPublicSite.value &&
     route.name !== 'login' &&
-    route.name !== 'welcome' &&
-    route.name !== 'posts' &&
-    route.name !== 'post-detail' &&
     session.loaded &&
     !!session.meta &&
     !(route.name === 'console' && needsLogin()),
@@ -149,7 +150,13 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
       aria-label="主导航"
     >
       <div class="side__head">
-        <RouterLink v-if="!collapsed" to="/" class="side__brand">
+        <RouterLink
+          v-if="!collapsed"
+          to="/"
+          class="side__brand"
+          @pointerenter="prefetchRouteByName('chat')"
+          @focus="prefetchRouteByName('chat')"
+        >
           <img src="/logo.png" alt="" width="20" height="20" class="side__logo" />
           <span>{{ name }}</span>
         </RouterLink>
@@ -192,6 +199,8 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
           class="side__item"
           :class="{ 'is-active': route.name === it.route }"
           :title="it.label"
+          @pointerenter="prefetchRouteByName(it.route)"
+          @focus="prefetchRouteByName(it.route)"
         >
           <span class="side__ico">
             <Icon :name="it.icon" :size="17" />
@@ -257,20 +266,46 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
         </div>
       </div>
       <div class="side__foot">
-        <RouterLink to="/profile" class="side__me" :class="{ 'is-active': route.name === 'profile' }" title="个人中心">
+        <RouterLink
+          to="/profile"
+          class="side__me"
+          :class="{ 'is-active': route.name === 'profile' }"
+          title="个人中心"
+          @pointerenter="prefetchRouteByName('profile')"
+          @focus="prefetchRouteByName('profile')"
+        >
           <Avatar :seed="session.user?.avatar_seed ?? ''" :size="28" label="" />
           <span v-if="!collapsed" class="side__me-text">
             <strong>{{ userName }}</strong>
             <small>{{ userNote }}</small>
           </span>
         </RouterLink>
-        <RouterLink v-if="!collapsed" to="/settings" class="side__icon-btn" :class="{ 'is-active': route.name === 'settings' }" title="设置" aria-label="设置">
+        <RouterLink
+          v-if="!collapsed"
+          to="/settings"
+          class="side__icon-btn"
+          :class="{ 'is-active': route.name === 'settings' }"
+          title="设置"
+          aria-label="设置"
+          @pointerenter="prefetchRouteByName('settings')"
+          @focus="prefetchRouteByName('settings')"
+        >
           <Icon name="settings" :size="17" />
         </RouterLink>
       </div>
     </aside>
-    <RouterView v-slot="{ Component }">
-      <component :is="Component" :key="route.name" />
+    <RouterView v-slot="{ Component, route: r }">
+      <Transition name="ws-page" mode="out-in">
+        <component :is="Component" :key="String(r.name ?? r.path)" />
+      </Transition>
+    </RouterView>
+  </div>
+  <div v-else-if="isPublicSite" class="public-shell" :class="{ 'is-serif': isPublicSerifTheme }" :style="publicThemeStyle">
+    <PublicHeader />
+    <RouterView v-slot="{ Component, route: r }">
+      <Transition name="public-page" mode="out-in">
+        <component :is="Component" :key="r.name === 'post-detail' ? r.fullPath : String(r.name)" />
+      </Transition>
     </RouterView>
   </div>
   <RouterView v-else />
@@ -429,4 +464,66 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
 .imp-bar button { flex-shrink: 0; padding: 2px 10px; border: 1px solid rgba(107, 74, 18, .3); border-radius: var(--radius-pill); color: inherit; font-size: 12px; }
 .imp-bar button:hover { background: rgba(107, 74, 18, .08); }
 .fatal { max-width: 420px; margin: 18vh auto 0; padding: 0 16px; text-align: center; color: var(--color-text-secondary); }
+
+/* 工作区轻盈页面过渡（纯 opacity + translateY GPU 合成） */
+.ws-page-enter-active {
+  transition:
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.ws-page-leave-active {
+  transition:
+    opacity 110ms ease-in,
+    transform 110ms ease-in;
+  will-change: opacity, transform;
+}
+.ws-page-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 5px, 0);
+}
+.ws-page-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -3px, 0);
+}
+
+/* 公开站点持久化壳层与丝滑页面过渡 */
+.public-shell {
+  position: relative;
+  height: 100%;
+  background: var(--dm-canvas, var(--color-canvas));
+  color: var(--color-ink);
+  --dm-heading-font: var(--font-sans);
+}
+.public-shell.is-serif {
+  --dm-heading-font: var(--font-display);
+}
+.public-page-enter-active {
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.public-page-leave-active {
+  transition:
+    opacity 140ms cubic-bezier(0.4, 0, 1, 1),
+    transform 150ms cubic-bezier(0.4, 0, 1, 1);
+  will-change: opacity, transform;
+}
+.public-page-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+}
+.public-page-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -5px, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-page-enter-from,
+  .ws-page-leave-to,
+  .public-page-enter-from,
+  .public-page-leave-to {
+    transform: none;
+  }
+}
 </style>

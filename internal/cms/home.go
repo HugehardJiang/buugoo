@@ -577,6 +577,7 @@ func (s *Service) SaveHomeConfig(ctx context.Context, cfg HomeConfig) (HomeConfi
 	}).Create(&row).Error; err != nil {
 		return HomeConfig{}, err
 	}
+	s.bumpVersion()
 	return cleaned, nil
 }
 
@@ -589,6 +590,7 @@ func (s *Service) ResetHomeConfig(ctx context.Context, siteName, fallbackTitle, 
 	if err := s.db.WithContext(ctx).Where(&siteSettingRow{Key: homeSettingKey}).Delete(&siteSettingRow{}).Error; err != nil {
 		return HomeConfig{}, err
 	}
+	s.bumpVersion()
 	return def, nil
 }
 

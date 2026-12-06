@@ -4,23 +4,52 @@ import { setUnauthorizedHandler } from './api'
 import { resetPrivateSeo } from './seo'
 import { bootstrap, logout, needsLogin, session } from './session'
 
+const routeLoaders = {
+  chat: () => import('./views/ChatView.vue'),
+  memories: () => import('./views/MemoriesView.vue'),
+  memos: () => import('./views/MemosView.vue'),
+  files: () => import('./views/FilesView.vue'),
+  tasks: () => import('./views/TasksView.vue'),
+  bgtasks: () => import('./views/BgTasksView.vue'),
+  channels: () => import('./views/ChannelsView.vue'),
+  profile: () => import('./views/ProfileView.vue'),
+  settings: () => import('./views/SettingsView.vue'),
+  console: () => import('./views/ConsoleView.vue'),
+  welcome: () => import('./views/WelcomeView.vue'),
+  posts: () => import('./views/PostsView.vue'),
+  'post-detail': () => import('./views/PostDetailView.vue'),
+  login: () => import('./views/LoginView.vue'),
+} as const
+
+type RouteLoaderName = keyof typeof routeLoaders
+const prefetchedRoutes = new Set<string>()
+
+/** 按路由名称预取页面分包，避免重复请求；加载失败时允许后续重试。 */
+export function prefetchRouteByName(name: string): void {
+  if (!(name in routeLoaders) || prefetchedRoutes.has(name)) return
+  prefetchedRoutes.add(name)
+  void routeLoaders[name as RouteLoaderName]().catch(() => {
+    prefetchedRoutes.delete(name)
+  })
+}
+
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'chat', component: () => import('./views/ChatView.vue') },
-    { path: '/memories', name: 'memories', component: () => import('./views/MemoriesView.vue') },
-    { path: '/memos', name: 'memos', component: () => import('./views/MemosView.vue') },
-    { path: '/files', name: 'files', component: () => import('./views/FilesView.vue') },
-    { path: '/tasks', name: 'tasks', component: () => import('./views/TasksView.vue') },
-    { path: '/bgtasks', name: 'bgtasks', component: () => import('./views/BgTasksView.vue') },
-    { path: '/channels', name: 'channels', component: () => import('./views/ChannelsView.vue') },
-    { path: '/profile', name: 'profile', component: () => import('./views/ProfileView.vue') },
-    { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
-    { path: '/console', name: 'console', component: () => import('./views/ConsoleView.vue') },
-    { path: '/welcome', name: 'welcome', component: () => import('./views/WelcomeView.vue') },
-    { path: '/posts', name: 'posts', component: () => import('./views/PostsView.vue') },
-    { path: '/posts/:slug', name: 'post-detail', component: () => import('./views/PostDetailView.vue') },
-    { path: '/login', name: 'login', component: () => import('./views/LoginView.vue') },
+    { path: '/', name: 'chat', component: routeLoaders.chat },
+    { path: '/memories', name: 'memories', component: routeLoaders.memories },
+    { path: '/memos', name: 'memos', component: routeLoaders.memos },
+    { path: '/files', name: 'files', component: routeLoaders.files },
+    { path: '/tasks', name: 'tasks', component: routeLoaders.tasks },
+    { path: '/bgtasks', name: 'bgtasks', component: routeLoaders.bgtasks },
+    { path: '/channels', name: 'channels', component: routeLoaders.channels },
+    { path: '/profile', name: 'profile', component: routeLoaders.profile },
+    { path: '/settings', name: 'settings', component: routeLoaders.settings },
+    { path: '/console', name: 'console', component: routeLoaders.console },
+    { path: '/welcome', name: 'welcome', component: routeLoaders.welcome },
+    { path: '/posts', name: 'posts', component: routeLoaders.posts },
+    { path: '/posts/:slug', name: 'post-detail', component: routeLoaders['post-detail'] },
+    { path: '/login', name: 'login', component: routeLoaders.login },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

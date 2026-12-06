@@ -6,26 +6,49 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"gorm.io/gorm"
 )
 
-// Service 管理官网文章的读写、筛选、关联推荐与示例载入。
+// Service 管理官网文章、首页配置与媒体图床的读写、筛选、关联推荐与示例载入。
 type Service struct {
-	db  *gorm.DB
-	now func() time.Time
+	db            *gorm.DB
+	now           func() time.Time
+	mediaDir      string
+	maxMediaBytes int64
+	version       atomic.Uint64
 }
 
 // New 创建文章管理服务。
 func New(db *gorm.DB) *Service {
-	return &Service{
-		db:  db,
-		now: func() time.Time { return time.Now().UTC() },
+	svc := &Service{
+		db:            db,
+		now:           func() time.Time { return time.Now().UTC() },
+		maxMediaBytes: DefaultMaxMediaBytes,
 	}
+	svc.version.Store(1)
+	return svc
+}
+
+// Version 返回当前公开内容版本号，每次文章或首页配置变更后递增。
+func (s *Service) Version() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.version.Load()
+}
+
+func (s *Service) bumpVersion() {
+	if s == nil {
+		return
+	}
+	s.version.Add(1)
 }
 
 // SetNow 替换当前时间获取函数，仅用于测试场景控制时间。
@@ -35,9 +58,27 @@ func (s *Service) SetNow(fn func() time.Time) {
 	}
 }
 
+// SetMediaDir 设置媒体图床文件的本地存储目录。
+func (s *Service) SetMediaDir(dir string) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		s.mediaDir = ""
+		return
+	}
+	s.mediaDir = filepath.Clean(dir)
+}
+
+// MaxMediaBytes 返回单个媒体文件允许的最大字节数。
+func (s *Service) MaxMediaBytes() int64 {
+	if s.maxMediaBytes <= 0 {
+		return DefaultMaxMediaBytes
+	}
+	return s.maxMediaBytes
+}
+
 var summaryColumns = []string{
 	"id", "slug", "category", "tags_json", "title", "summary", "author",
-	"cover_url", "cover_theme", "status", "featured", "pinned", "sort_order",
+	"cover_url", "cover_theme", "status", "featured", "pinned", "sort_order", "view_count",
 	"published_at", "created_at", "updated_at",
 }
 
@@ -129,6 +170,55 @@ func (s *Service) GetPublicBySlug(ctx context.Context, slug string) (*PublicDeta
 		Post:    toDetail(&row, decodeTags(row.TagsJSON)),
 		Related: related,
 	}, nil
+}
+
+// IncrementView 原子递增已发布文章的浏览量，不改动 updated_at 并返回最新浏览量。
+func (s *Service) IncrementView(ctx context.Context, slug string) (int64, error) {
+	slug = strings.TrimSpace(slug)
+	if slug == "" {
+		return 0, ErrNotFound
+	}
+	res := s.db.WithContext(ctx).
+		Model(&postRow{}).
+		Where("slug = ? AND status = ?", slug, StatusPublished).
+		UpdateColumn("view_count", gorm.Expr("view_count + 1"))
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return 0, ErrNotFound
+	}
+	var row postRow
+	if err := s.db.WithContext(ctx).
+		Select("view_count").
+		Where("slug = ? AND status = ?", slug, StatusPublished).
+		Take(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, ErrNotFound
+		}
+		return 0, err
+	}
+	s.bumpVersion()
+	return row.ViewCount, nil
+}
+
+// GetPublicViewCount 查询已发布文章的当前浏览量。未发布或不存在时返回 ErrNotFound。
+func (s *Service) GetPublicViewCount(ctx context.Context, slug string) (int64, error) {
+	slug = strings.TrimSpace(slug)
+	if slug == "" {
+		return 0, ErrNotFound
+	}
+	var row postRow
+	if err := s.db.WithContext(ctx).
+		Select("view_count").
+		Where("slug = ? AND status = ?", slug, StatusPublished).
+		Take(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, ErrNotFound
+		}
+		return 0, err
+	}
+	return row.ViewCount, nil
 }
 
 func (s *Service) findRelated(ctx context.Context, current *postRow) ([]PostSummary, error) {
@@ -256,6 +346,7 @@ func (s *Service) Create(ctx context.Context, in PostInput) (*PostDetail, error)
 		}
 		return nil, err
 	}
+	s.bumpVersion()
 	detail := toDetail(&row, tags)
 	return &detail, nil
 }
@@ -307,6 +398,7 @@ func (s *Service) Update(ctx context.Context, id uint64, in PostInput) (*PostDet
 		}
 		return nil, err
 	}
+	s.bumpVersion()
 	detail := toDetail(&row, tags)
 	return &detail, nil
 }
@@ -320,6 +412,7 @@ func (s *Service) Delete(ctx context.Context, id uint64) error {
 	if res.RowsAffected == 0 {
 		return ErrNotFound
 	}
+	s.bumpVersion()
 	return nil
 }
 
@@ -562,6 +655,7 @@ func toSummary(r *postRow, tags []string) PostSummary {
 		Featured:    r.Featured,
 		Pinned:      r.Pinned,
 		SortOrder:   r.SortOrder,
+		ViewCount:   r.ViewCount,
 		PublishedAt: r.PublishedAt,
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,

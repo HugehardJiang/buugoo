@@ -64,6 +64,7 @@ type postRow struct {
 	Featured    bool       `gorm:"not null;default:false"`
 	Pinned      bool       `gorm:"not null;default:false"`
 	SortOrder   int        `gorm:"not null;default:0"`
+	ViewCount   int64      `gorm:"column:view_count;not null;default:0"`
 	PublishedAt *time.Time `gorm:"index"`
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -86,6 +87,7 @@ type PostSummary struct {
 	Featured    bool       `json:"featured"`
 	Pinned      bool       `json:"pinned"`
 	SortOrder   int        `json:"sort_order"`
+	ViewCount   int64      `json:"view_count"`
 	PublishedAt *time.Time `json:"published_at"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
@@ -112,6 +114,7 @@ type PostInput struct {
 	Featured    bool       `json:"featured"`
 	Pinned      bool       `json:"pinned"`
 	SortOrder   int        `json:"sort_order"`
+	ViewCount   int64      `json:"view_count"`
 	PublishedAt *time.Time `json:"published_at"`
 }
 

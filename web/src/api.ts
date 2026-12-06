@@ -728,6 +728,7 @@ export interface CmsPostSummary {
   featured: boolean
   pinned: boolean
   sort_order: number
+  view_count?: number
   published_at: string | null
   created_at: string
   updated_at: string
@@ -735,6 +736,46 @@ export interface CmsPostSummary {
 
 export interface CmsPostDetail extends CmsPostSummary {
   content: string
+}
+
+export interface CmsPublicPostsParams {
+  category?: string
+  tag?: string
+  q?: string
+  featured?: boolean
+  limit?: number
+}
+
+export interface CmsPostListResponse {
+  posts: CmsPostSummary[]
+  categories: string[]
+  tags: string[]
+}
+
+export interface CmsPostDetailResponse {
+  post: CmsPostDetail
+  related: CmsPostSummary[]
+}
+
+export interface CmsMedia {
+  id: number
+  key: string
+  url: string
+  filename: string
+  kind: 'image' | 'file'
+  mime: string
+  size: number
+  width: number
+  height: number
+  created_at: string
+}
+
+export interface CmsMediaList {
+  items: CmsMedia[]
+  total: number
+  total_bytes: number
+  image_count: number
+  file_count: number
 }
 
 export type CmsHomeSectionId = 'hero' | 'showcase' | 'news' | 'capabilities' | 'spotlight' | 'custom' | 'footer'
@@ -1041,6 +1082,39 @@ async function fetchUpload(id: number): Promise<Blob> {
   return resp.blob()
 }
 
+// uploadCmsMedia 上传图床资源（使用管理后台令牌，不触发普通用户的未登录跳转）。
+export async function uploadCmsMedia(token: string, file: File): Promise<CmsMedia> {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  const path = '/api/v1/console/cms/media'
+  let resp: Response
+  try {
+    resp = await fetch(path, {
+      method: 'POST',
+      headers: { 'X-Console-Token': token },
+      body: form,
+    })
+  } catch {
+    throw new ApiError(0, 'network', '上传失败，请检查网络', '', path)
+  }
+  const reqId = resp.headers.get('X-Request-Id') ?? ''
+  let body: { media?: CmsMedia; error?: { code?: string; message?: string } } | null = null
+  try {
+    body = await resp.json()
+  } catch {
+    // 非 JSON 响应
+  }
+  if (!resp.ok) {
+    const code = body?.error?.code ?? 'http_error'
+    const message = body?.error?.message ?? `上传失败（HTTP ${resp.status}）`
+    throw new ApiError(resp.status, code, message, reqId, path)
+  }
+  if (!body?.media) {
+    throw new ApiError(resp.status, 'invalid_response', '服务器返回的数据不完整', reqId, path)
+  }
+  return body.media
+}
+
 export const api = {
   uploadFile,
   fetchUpload,
@@ -1209,7 +1283,7 @@ export const api = {
   deleteFiles: (input: { ids: number[] } | { older_than_days: number }) =>
     request<{ deleted: number; usage: Usage }>('POST', '/files/delete', input),
   cmsHome: () => request<{ config: CmsHomeConfig; is_default: boolean }>('GET', '/cms/home'),
-  cmsPosts: (params: { category?: string; tag?: string; q?: string; featured?: boolean; limit?: number } = {}) => {
+  cmsPosts: (params: CmsPublicPostsParams = {}) => {
     const qs = new URLSearchParams()
     if (params.category) qs.set('category', params.category)
     if (params.tag) qs.set('tag', params.tag)
@@ -1217,10 +1291,12 @@ export const api = {
     if (params.featured) qs.set('featured', 'true')
     if (params.limit !== undefined && params.limit > 0) qs.set('limit', String(params.limit))
     const query = qs.toString()
-    return request<{ posts: CmsPostSummary[]; categories: string[]; tags: string[] }>('GET', `/cms/posts${query ? `?${query}` : ''}`)
+    return request<CmsPostListResponse>('GET', `/cms/posts${query ? `?${query}` : ''}`)
   },
   cmsPost: (slug: string) =>
-    request<{ post: CmsPostDetail; related: CmsPostSummary[] }>('GET', `/cms/posts/${encodeURIComponent(slug)}`),
+    request<CmsPostDetailResponse>('GET', `/cms/posts/${encodeURIComponent(slug)}`),
+  recordCmsPostView: (slug: string) =>
+    request<{ view_count: number; counted: boolean }>('POST', `/cms/posts/${encodeURIComponent(slug)}/view`),
 }
 
 export interface ChatHandlers {

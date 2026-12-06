@@ -192,6 +192,7 @@ func build(ctx context.Context, cfg *config.Config, log *slog.Logger, db *gormst
 	characterSvc := cosplay.New(db.Gorm(), cfg.Chat.CharacterMaxRunes)
 	noticeSvc := notice.New(db.Gorm())
 	cmsSvc := cms.New(db.Gorm())
+	cmsSvc.SetMediaDir(filepath.Join(cfg.DataDir, "cms_media"))
 	apiKeys, apiSettings := apiserve.NewKeys(db.Gorm()), apiserve.NewSettingsStore(db.Meta())
 	toolsProv.memos = memoSvc
 	todoSvc := todo.New(db.Gorm(), loc)

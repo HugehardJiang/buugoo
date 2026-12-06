@@ -1,10 +1,13 @@
 <script setup lang="ts">
 // 管理后台 → 文章管理：撰写、筛选、发布与管理对外公开的布谷文章与动态。
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ApiError } from '../api'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { ApiError, uploadCmsMedia, type CmsMedia } from '../api'
+import { escapeMdLabel, extractFilesFromDataTransfer, isImageFile, mediaToMarkdown } from '../cmsMedia'
 import { dateTime } from '../format'
 import { renderMarkdown } from '../markdown'
+import { formatViewCount } from '../publicSite'
 import { toast } from '../toast'
+import CmsMediaPickerModal from './CmsMediaPickerModal.vue'
 import Modal from './Modal.vue'
 
 type PostStatus = 'draft' | 'published' | 'archived'
@@ -26,12 +29,13 @@ interface CmsPost {
   featured: boolean
   pinned: boolean
   sort_order: number
+  view_count?: number
   published_at: string | null
   created_at: string
   updated_at: string
 }
 
-const props = defineProps<{ call: <T>(method: string, path: string, body?: unknown) => Promise<T> }>()
+const props = defineProps<{ call: <T>(method: string, path: string, body?: unknown) => Promise<T>; token: string }>()
 
 const PRESET_CATEGORIES = ['动态', '产品', '技术', '指南', '更新日志']
 const COVER_THEMES: { value: CoverTheme; label: string; swatch: string }[] = [
@@ -68,6 +72,25 @@ const formError = ref('')
 const editorMode = ref<EditorMode>('split')
 const removing = ref<CmsPost | null>(null)
 const deleting = ref(false)
+
+const coverFileInput = ref<HTMLInputElement | null>(null)
+const coverUploading = ref(false)
+const coverDragDepth = ref(0)
+const coverDragging = computed(() => coverDragDepth.value > 0)
+const coverPreviewError = ref(false)
+
+const contentEl = ref<HTMLTextAreaElement | null>(null)
+const contentFileInput = ref<HTMLInputElement | null>(null)
+const contentDragDepth = ref(0)
+const contentDragging = computed(() => contentDragDepth.value > 0)
+const contentUploadingCount = ref(0)
+const lastSelection = reactive({ start: 0, end: 0 })
+let uploadSeq = 0
+
+const mediaPickerTarget = ref<'cover' | 'content' | null>(null)
+const mediaPickerOpen = computed(() => mediaPickerTarget.value !== null)
+const mediaPickerKind = computed<'' | 'image'>(() => (mediaPickerTarget.value === 'cover' ? 'image' : ''))
+const mediaPickerTitle = computed(() => (mediaPickerTarget.value === 'cover' ? '选择文章封面图' : '从图床插入图片或附件'))
 
 const form = reactive({
   title: '',
@@ -243,6 +266,11 @@ function openCreate() {
     published_at_local: '',
   })
   formError.value = ''
+  coverPreviewError.value = false
+  coverDragDepth.value = 0
+  contentDragDepth.value = 0
+  lastSelection.start = 0
+  lastSelection.end = 0
   editorMode.value = window.innerWidth <= 767 ? 'edit' : 'split'
 }
 
@@ -266,6 +294,11 @@ function openEdit(p: CmsPost) {
     published_at_local: toLocalInput(p.published_at),
   })
   formError.value = ''
+  coverPreviewError.value = false
+  coverDragDepth.value = 0
+  contentDragDepth.value = 0
+  lastSelection.start = form.content.length
+  lastSelection.end = form.content.length
   editorMode.value = window.innerWidth <= 767 ? 'edit' : 'split'
 }
 
@@ -274,8 +307,263 @@ function closeEditor() {
   editing.value = null
 }
 
+watch(
+  () => form.cover_url,
+  () => {
+    coverPreviewError.value = false
+  },
+)
+
+function triggerCoverUpload() {
+  coverFileInput.value?.click()
+}
+
+function onCoverFilePicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) uploadCoverFile(file)
+}
+
+function onCoverDragEnter(e: DragEvent) {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  coverDragDepth.value += 1
+}
+
+function onCoverDragOver(e: DragEvent) {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+}
+
+function onCoverDragLeave(e: DragEvent) {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  coverDragDepth.value = Math.max(0, coverDragDepth.value - 1)
+}
+
+function onCoverDrop(e: DragEvent) {
+  coverDragDepth.value = 0
+  const files = extractFilesFromDataTransfer(e.dataTransfer)
+  const image = files.find(isImageFile)
+  if (!image) {
+    if (files.length) toast('封面仅支持图片文件')
+    return
+  }
+  uploadCoverFile(image)
+}
+
+function onCoverPaste(e: ClipboardEvent) {
+  const files = extractFilesFromDataTransfer(e.clipboardData)
+  if (!files.length) return
+  e.preventDefault()
+  const image = files.find(isImageFile)
+  if (!image) {
+    toast('封面仅支持粘贴图片文件')
+    return
+  }
+  uploadCoverFile(image)
+}
+
+async function uploadCoverFile(file: File) {
+  if (!isImageFile(file)) {
+    toast('封面仅支持图片文件')
+    return
+  }
+  if (coverUploading.value) return
+  coverUploading.value = true
+  try {
+    const media = await uploadCmsMedia(props.token, file)
+    form.cover_url = media.url
+    coverPreviewError.value = false
+    toast('封面图已上传并填入')
+  } catch (e) {
+    const msg = e instanceof ApiError ? e.message : '封面图上传失败'
+    formError.value = msg
+    toast(msg)
+  } finally {
+    coverUploading.value = false
+  }
+}
+
+function syncSelection() {
+  const el = contentEl.value
+  if (!el) return
+  lastSelection.start = el.selectionStart ?? form.content.length
+  lastSelection.end = el.selectionEnd ?? lastSelection.start
+}
+
+function getClampedSelection() {
+  const el = contentEl.value
+  const len = form.content.length
+  if (el && document.activeElement === el) {
+    const start = Math.max(0, Math.min(len, el.selectionStart ?? len))
+    const end = Math.max(start, Math.min(len, el.selectionEnd ?? start))
+    lastSelection.start = start
+    lastSelection.end = end
+    return { start, end }
+  }
+  const start = Math.max(0, Math.min(len, lastSelection.start))
+  const end = Math.max(start, Math.min(len, lastSelection.end))
+  return { start, end }
+}
+
+function buildInsertion(rawSnippet: string, start: number, end: number) {
+  const before = form.content.slice(0, start)
+  const after = form.content.slice(end)
+  const needBefore = before.length === 0 ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'
+  const needAfter = after.length === 0 ? '' : after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n'
+  const inserted = `${needBefore}${rawSnippet}${needAfter}`
+  const nextContent = `${before}${inserted}${after}`
+  const cursor = before.length + needBefore.length + rawSnippet.length
+  return { nextContent, cursor }
+}
+
+async function setContentCursor(pos: number) {
+  await nextTick()
+  const el = contentEl.value
+  if (!el) return
+  const clamped = Math.max(0, Math.min(form.content.length, pos))
+  el.focus({ preventScroll: true })
+  el.setSelectionRange(clamped, clamped)
+}
+
+function removePlaceholderFromContent(placeholder: string) {
+  const idx = form.content.indexOf(placeholder)
+  if (idx < 0) return
+  let before = form.content.slice(0, idx)
+  let after = form.content.slice(idx + placeholder.length)
+  if (before.endsWith('\n\n') && after.startsWith('\n\n')) {
+    after = after.slice(2)
+  } else if (!before && after.startsWith('\n\n')) {
+    after = after.slice(2)
+  } else if (!after && before.endsWith('\n\n')) {
+    before = before.slice(0, -2)
+  }
+  form.content = before + after
+  const cursor = before.length
+  lastSelection.start = cursor
+  lastSelection.end = cursor
+  void setContentCursor(cursor)
+}
+
+function triggerContentUpload() {
+  contentFileInput.value?.click()
+}
+
+function onContentFilesPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const picked = input.files ? Array.from(input.files) : []
+  input.value = ''
+  if (picked.length) void uploadContentFiles(picked)
+}
+
+function onContentDragEnter(e: DragEvent) {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  contentDragDepth.value += 1
+}
+
+function onContentDragOver(e: DragEvent) {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+}
+
+function onContentDragLeave(e: DragEvent) {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  contentDragDepth.value = Math.max(0, contentDragDepth.value - 1)
+}
+
+function onContentDrop(e: DragEvent) {
+  contentDragDepth.value = 0
+  const files = extractFilesFromDataTransfer(e.dataTransfer)
+  if (files.length) void uploadContentFiles(files)
+}
+
+function onContentPaste(e: ClipboardEvent) {
+  const files = extractFilesFromDataTransfer(e.clipboardData)
+  if (!files.length) return
+  e.preventDefault()
+  syncSelection()
+  void uploadContentFiles(files)
+}
+
+async function uploadContentFiles(files: File[]) {
+  if (!files.length) return
+  const { start, end } = getClampedSelection()
+  const entries = files.map((file) => {
+    const seq = ++uploadSeq
+    const label = escapeMdLabel(file.name || (isImageFile(file) ? '图片' : '附件'), '文件')
+    const placeholder = isImageFile(file)
+      ? `![正在上传 ${label}…](#uploading-${seq})`
+      : `[正在上传 ${label}…](#uploading-${seq})`
+    return { file, placeholder }
+  })
+
+  const block = entries.map((item) => item.placeholder).join('\n\n')
+  const { nextContent, cursor } = buildInsertion(block, start, end)
+  form.content = nextContent
+  lastSelection.start = cursor
+  lastSelection.end = cursor
+  await setContentCursor(cursor)
+
+  contentUploadingCount.value += files.length
+  let okCount = 0
+  let failMsg = ''
+
+  await Promise.all(
+    entries.map(async ({ file, placeholder }) => {
+      try {
+        const media = await uploadCmsMedia(props.token, file)
+        const md = mediaToMarkdown(media)
+        const idx = form.content.indexOf(placeholder)
+        if (idx >= 0) {
+          form.content = form.content.slice(0, idx) + md + form.content.slice(idx + placeholder.length)
+          const nextCursor = idx + md.length
+          lastSelection.start = nextCursor
+          lastSelection.end = nextCursor
+          await setContentCursor(nextCursor)
+        }
+        okCount += 1
+      } catch (e) {
+        failMsg = e instanceof ApiError ? e.message : '上传失败'
+        removePlaceholderFromContent(placeholder)
+      } finally {
+        contentUploadingCount.value = Math.max(0, contentUploadingCount.value - 1)
+      }
+    }),
+  )
+
+  if (okCount > 0 && !failMsg) {
+    toast(okCount === 1 ? '已上传并插入正文' : `已上传并插入 ${okCount} 个资源`)
+  } else if (failMsg) {
+    formError.value = failMsg
+    toast(failMsg)
+  }
+}
+
+async function onMediaSelected(media: CmsMedia) {
+  if (mediaPickerTarget.value === 'cover') {
+    form.cover_url = media.url
+    coverPreviewError.value = false
+    toast('已填入封面图')
+    return
+  }
+  if (mediaPickerTarget.value === 'content') {
+    const { start, end } = getClampedSelection()
+    const md = mediaToMarkdown(media)
+    const { nextContent, cursor } = buildInsertion(md, start, end)
+    form.content = nextContent
+    lastSelection.start = cursor
+    lastSelection.end = cursor
+    await setContentCursor(cursor)
+    toast('已插入正文')
+  }
+}
+
 async function save() {
   if (saving.value || !editing.value) return
+  if (coverUploading.value || contentUploadingCount.value > 0) {
+    formError.value = '还有文件正在上传，请稍候完成后再保存'
+    return
+  }
   formError.value = ''
 
   const title = form.title.trim()
@@ -469,6 +757,8 @@ async function seedPosts() {
               <span>排序 {{ p.sort_order }}</span>
             </template>
             <span class="sep">·</span>
+            <span>阅读 {{ formatViewCount(p.view_count) }}</span>
+            <span class="sep">·</span>
             <span>更新于 {{ dateTime(p.updated_at) }}</span>
           </p>
 
@@ -608,13 +898,42 @@ async function seedPosts() {
         <div class="form-row">
           <div class="field">
             <label class="field__label" for="cms-cover-url">封面图链接（选填）</label>
-            <input
-              id="cms-cover-url"
-              v-model="form.cover_url"
-              class="text-input"
-              maxlength="512"
-              placeholder="支持 https:// 或 / 开头的站内路径，留空使用几何封面"
-            />
+            <input ref="coverFileInput" type="file" accept="image/*" class="sr-input" @change="onCoverFilePicked" />
+            <div
+              class="cover-drop"
+              :class="{ 'is-dragging': coverDragging }"
+              @dragenter.prevent="onCoverDragEnter"
+              @dragover.prevent="onCoverDragOver"
+              @dragleave.prevent="onCoverDragLeave"
+              @drop.prevent="onCoverDrop"
+              @paste="onCoverPaste"
+            >
+              <div class="cover-input-row">
+                <input
+                  id="cms-cover-url"
+                  v-model="form.cover_url"
+                  class="text-input"
+                  maxlength="512"
+                  placeholder="支持 https://、/ 路径，或拖放/粘贴图片上传"
+                />
+                <button type="button" class="btn btn-sm" :disabled="coverUploading" @click="triggerCoverUpload">
+                  {{ coverUploading ? '上传中' : '上传图片' }}
+                </button>
+                <button type="button" class="btn btn-sm btn-outline" @click="mediaPickerTarget = 'cover'">从图床选</button>
+              </div>
+              <div v-if="form.cover_url.trim() && isSafeCoverUrl(form.cover_url)" class="cover-preview">
+                <img
+                  v-if="!coverPreviewError"
+                  :src="form.cover_url.trim()"
+                  alt="封面预览"
+                  class="cover-preview__img"
+                  @error="coverPreviewError = true"
+                />
+                <span v-else class="caption cover-preview__fallback">预览加载失败，请检查图片地址</span>
+                <code class="cover-preview__url">{{ form.cover_url.trim() }}</code>
+                <button type="button" class="btn btn-sm btn-ghost" @click="form.cover_url = ''">清除</button>
+              </div>
+            </div>
           </div>
           <div class="field">
             <span class="field__label">几何封面主题</span>
@@ -658,22 +977,44 @@ async function seedPosts() {
         </div>
 
         <div class="field">
+          <input ref="contentFileInput" type="file" multiple class="sr-input" @change="onContentFilesPicked" />
           <div class="editor-head">
             <label class="field__label" for="cms-content">正文（Markdown）</label>
-            <div class="type-switch editor-switch" role="group" aria-label="编辑视图切换">
-              <button type="button" :class="{ 'is-active': editorMode === 'edit' }" @click="editorMode = 'edit'">编辑</button>
-              <button type="button" :class="{ 'is-active': editorMode === 'split' }" @click="editorMode = 'split'">分栏</button>
-              <button type="button" :class="{ 'is-active': editorMode === 'preview' }" @click="editorMode = 'preview'">预览</button>
+            <div class="editor-tools">
+              <span v-if="contentUploadingCount > 0" class="chip-note chip-compact">
+                正在上传 {{ contentUploadingCount }} 个文件…
+              </span>
+              <button type="button" class="btn btn-sm" @click="triggerContentUpload">上传图片/文件</button>
+              <button type="button" class="btn btn-sm btn-outline" @click="mediaPickerTarget = 'content'">从图床插入</button>
+              <div class="type-switch editor-switch" role="group" aria-label="编辑视图切换">
+                <button type="button" :class="{ 'is-active': editorMode === 'edit' }" @click="editorMode = 'edit'">编辑</button>
+                <button type="button" :class="{ 'is-active': editorMode === 'split' }" @click="editorMode = 'split'">分栏</button>
+                <button type="button" :class="{ 'is-active': editorMode === 'preview' }" @click="editorMode = 'preview'">预览</button>
+              </div>
             </div>
           </div>
 
-          <div class="editor-body" :class="`editor-body--${editorMode}`">
+          <div
+            class="editor-body"
+            :class="[`editor-body--${editorMode}`, { 'is-dragging': contentDragging }]"
+            @dragenter.prevent="onContentDragEnter"
+            @dragover.prevent="onContentDragOver"
+            @dragleave.prevent="onContentDragLeave"
+            @drop.prevent="onContentDrop"
+          >
             <textarea
               v-if="editorMode === 'edit' || editorMode === 'split'"
               id="cms-content"
+              ref="contentEl"
               v-model="form.content"
               class="textarea md-textarea"
-              placeholder="支持标题（#）、列表（- ）、代码块、链接与公式（$...$ 或 $$...$$）"
+              placeholder="支持标题（#）、列表（- ）、代码块、链接与公式（$...$ 或 $$...$$）；可直接拖拽或 Ctrl+V 粘贴图片与文件插入"
+              @select="syncSelection"
+              @click="syncSelection"
+              @keyup="syncSelection"
+              @input="syncSelection"
+              @blur="syncSelection"
+              @paste="onContentPaste"
             />
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div
@@ -681,6 +1022,9 @@ async function seedPosts() {
               class="md md-preview"
               v-html="renderedContent"
             />
+            <div v-if="contentDragging" class="editor-drop-overlay" aria-hidden="true">
+              <span>松开即可上传并插入到当前位置</span>
+            </div>
           </div>
         </div>
 
@@ -691,13 +1035,23 @@ async function seedPosts() {
           <button
             type="submit"
             class="btn btn-primary"
-            :disabled="saving || !form.title.trim() || !form.slug.trim()"
+            :disabled="saving || coverUploading || contentUploadingCount > 0 || !form.title.trim() || !form.slug.trim()"
           >
             {{ saving ? '正在保存' : isNew ? '创建文章' : '保存修改' }}
           </button>
         </div>
       </form>
     </Modal>
+
+    <CmsMediaPickerModal
+      :open="mediaPickerOpen"
+      :call="call"
+      :token="token"
+      :kind="mediaPickerKind"
+      :title="mediaPickerTitle"
+      @close="mediaPickerTarget = null"
+      @select="onMediaSelected"
+    />
 
     <Modal
       :open="!!removing"
@@ -992,19 +1346,101 @@ async function seedPosts() {
 .summary-input {
   min-height: 76px;
 }
+.sr-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.cover-drop {
+  display: grid;
+  gap: 8px;
+  padding: 6px;
+  margin: -6px;
+  border-radius: 16px;
+  border: 1.5px dashed transparent;
+  transition: border-color var(--motion-fast) var(--md-ease), background-color var(--motion-fast) var(--md-ease);
+}
+.cover-drop.is-dragging {
+  border-color: var(--color-accent);
+  background: var(--md-primary-container);
+}
+.cover-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cover-input-row .text-input {
+  flex: 1 1 200px;
+}
+.cover-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--md-surface-container-low);
+}
+.cover-preview__img {
+  width: 72px;
+  height: 45px;
+  flex: 0 0 72px;
+  border-radius: 8px;
+  object-fit: cover;
+  display: block;
+  background: var(--md-surface-container);
+}
+.cover-preview__fallback {
+  flex: 0 0 auto;
+}
+.cover-preview__url {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .editor-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
+  flex-wrap: wrap;
+}
+.editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .editor-switch {
   min-width: 196px;
 }
 .editor-body {
+  position: relative;
   display: grid;
   gap: 16px;
+}
+.editor-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 2px dashed var(--color-accent);
+  border-radius: 16px;
+  background: rgba(219, 232, 208, .88);
+  color: var(--md-on-primary-container);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
 }
 .editor-body--split {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1049,7 +1485,9 @@ async function seedPosts() {
 }
 .md-preview :deep(img) {
   max-width: 100%;
+  height: auto;
   border-radius: 12px;
+  margin: 10px 0;
 }
 
 @media (max-width: 767px) {
@@ -1086,7 +1524,8 @@ async function seedPosts() {
   .post-list.is-loading,
   .post-row,
   .preset-cat,
-  .theme-option {
+  .theme-option,
+  .cover-drop {
     transition: none;
   }
 }

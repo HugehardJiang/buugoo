@@ -2,28 +2,32 @@
 // 网站首页：视觉与排版 1:1 对齐 DeepMind 官网设计语言（保留布谷暖米白/墨黑/橄榄绿默认色板），
 // 完整接入 GET /api/v1/cms/home 高自由度官网编排配置与公开 CMS 文章列表。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import Icon from '../Icon.vue'
-import {
-  api,
-  type CmsHomeCapabilityIcon,
-  type CmsHomeConfig,
-  type CmsHomeSection,
-  type CmsHomeSectionId,
-  type CmsPostSummary,
-} from '../api'
+import { type CmsHomeCapabilityIcon, type CmsPostSummary } from '../api'
 import { renderMarkdown } from '../markdown'
+import {
+  ensurePublicHomeConfig,
+  fetchCmsPostsCached,
+  formatViewCount,
+  getCachedCmsPosts,
+  isPublicSerifTheme,
+  pendingWelcomeHash,
+  prefetchPostDetail,
+  prefetchPostsList,
+  prefetchPublicRoute,
+  publicBrandName,
+  publicHeaderScrolled,
+  publicHeaderTransparent,
+  publicHomeConfig,
+  publicThemeStyle,
+  resolveAuthAwareUrl,
+  resolvePublicLink,
+  safeMediaUrl,
+  schedulePublicIdlePrefetch,
+} from '../publicSite'
 import { setPageSeo, toAbsoluteUrl } from '../seo'
 import { needsLogin, session } from '../session'
-
-const VALID_SECTION_IDS: readonly CmsHomeSectionId[] = [
-  'hero',
-  'showcase',
-  'news',
-  'capabilities',
-  'spotlight',
-  'custom',
-  'footer',
-]
 
 const VALID_ICONS = new Set<string>([
   'brain',
@@ -54,382 +58,21 @@ type ValidIconName =
   | 'grid'
   | 'settings'
 
-const metaName = computed(() => session.meta?.name?.trim() || '布谷')
-const metaTitle = computed(() => session.meta?.home?.title?.trim() || '')
+const route = useRoute()
 const metaTagline = computed(() => session.meta?.home?.tagline?.trim() || '')
 const registration = computed(() => session.meta?.registration ?? 'closed')
 const canRegister = computed(() => registration.value !== 'closed')
 const isLoggedIn = computed(() => !needsLogin())
 
-function buildDefaultHomeConfig(siteName: string, fallbackTitle: string, fallbackTagline: string): CmsHomeConfig {
-  const safeName = siteName.trim() || '布谷'
-  const heroTitle = fallbackTitle.trim() || `${safeName}，一个真的\n记得你的 AI 朋友`
-  const heroSubtitle =
-    fallbackTagline.trim() ||
-    '像老朋友一样自然相处：记得你说过的细节，有自己的情绪与脾气，到了时间会主动来找你。'
-
-  return {
-    theme: {
-      canvas_color: '#faf9f5',
-      accent_color: '#5b7a4a',
-      hero_glow_primary: '#8fa67f',
-      hero_glow_secondary: '#bcd1ca',
-      hero_height: 'full',
-      header_blur: true,
-      font_style: 'sans',
-      card_radius: 24,
-    },
-    header: {
-      brand_name: '',
-      nav_links: [
-        { label: '能力', url: '#capabilities' },
-        { label: '文章', url: '/posts' },
-        { label: '真实相处', url: '#spotlight' },
-        { label: '盲测竞技场', url: 'https://arena.buugoo.com' },
-      ],
-      primary_cta_label: '',
-      primary_cta_url: '',
-      secondary_cta_label: '',
-      secondary_cta_url: '',
-    },
-    sections: [
-      { id: 'hero', label: '首屏主视觉', visible: true },
-      { id: 'showcase', label: '焦点展示卡', visible: true },
-      { id: 'news', label: '最新动态', visible: true },
-      { id: 'capabilities', label: '能力与生态', visible: true },
-      { id: 'spotlight', label: '真实相处舞台', visible: true },
-      { id: 'custom', label: '自定义内容', visible: true },
-      { id: 'footer', label: '页脚', visible: true },
-    ],
-    hero: {
-      title: heroTitle,
-      subtitle: heroSubtitle,
-      primary_label: `开始认识${safeName}`,
-      primary_url: '/login?tab=register',
-      secondary_label: '阅读最新文章',
-      secondary_url: '/posts',
-      bg_image_url: '',
-      bg_overlay: 28,
-    },
-    showcase: {
-      cards: [
-        {
-          id: 'memory',
-          title: '长期记忆引擎',
-          subtitle: '跨对话自然记住你说过的细节与人际关系',
-          theme: 'dark',
-          image_url: '',
-          primary_label: '了解能力',
-          primary_url: '#capabilities',
-          secondary_label: '开始体验',
-          secondary_url: '/login?tab=register',
-        },
-        {
-          id: 'emotion',
-          title: '有脾气的情绪系统',
-          subtitle: '会开心、担心、想念，也能自由切换六种性格',
-          theme: 'olive',
-          image_url: '',
-          primary_label: '看相处片段',
-          primary_url: '#spotlight',
-          secondary_label: '开始体验',
-          secondary_url: '/login?tab=register',
-        },
-        {
-          id: 'arena',
-          title: 'BuugooArena 盲测竞技场',
-          subtitle: '布谷旗下免登录真人双盲评测站，测测谁更像活人',
-          theme: 'dark',
-          image_url: '',
-          primary_label: '查看实时总榜',
-          primary_url: 'https://arena.buugoo.com',
-          secondary_label: '去盲测一局',
-          secondary_url: 'https://arena.buugoo.com/arena',
-        },
-        {
-          id: 'channels',
-          title: '微信、QQ 与多端同步',
-          subtitle: '网页与聊天软件共用记忆、提醒和文件工具',
-          theme: 'mist',
-          image_url: '',
-          primary_label: '了解更多',
-          primary_url: '#capabilities',
-          secondary_label: '开始聊天',
-          secondary_url: '/login',
-        },
-      ],
-    },
-    news: {
-      title: '最新动态',
-      view_all_label: '查看全部文章',
-      view_all_url: '/posts',
-      category: '',
-      limit: 6,
-    },
-    capabilities: {
-      title: '能力与生态',
-      subtitle: '围绕长期陪伴打磨的每一处细节',
-      cta_label: '阅读使用指南',
-      cta_url: '/posts',
-      items: [
-        {
-          id: 'cap-memory',
-          icon: 'brain',
-          badge: '',
-          title: '长期记忆',
-          description: `你说过的人、事和偏好，${safeName}会悄悄记在心里，下次聊到时自然接上，也能随时翻开整理或删除。`,
-          links_heading: '适用场景',
-          links: [
-            { label: '跨对话共用记忆', url: '#spotlight' },
-            { label: '记忆整理与合并', url: '/posts' },
-          ],
-          learn_more_label: '了解更多',
-          learn_more_url: '#spotlight',
-        },
-        {
-          id: 'cap-emotion',
-          icon: 'sparkle',
-          badge: '新',
-          title: '情绪与性格',
-          description: '有自己的开心、担心和想念，提供六种可随时切换的相处性格，换了性格也不会忘掉旧回忆。',
-          links_heading: '相处方式',
-          links: [
-            { label: '真实相处演示', url: '#spotlight' },
-            { label: '立即开始对话', url: '/login?tab=register' },
-          ],
-          learn_more_label: '了解更多',
-          learn_more_url: '#spotlight',
-        },
-        {
-          id: 'cap-remind',
-          icon: 'clock',
-          badge: '',
-          title: '提醒与定时任务',
-          description: '到点提醒只是基础，更能按每天、每周或自定义周期主动联网搜索、整理结果并按时发给你。',
-          links_heading: '常用指令',
-          links: [
-            { label: '一次与周期提醒', url: '#spotlight' },
-            { label: '定时联网简报', url: '/posts' },
-          ],
-          learn_more_label: '了解更多',
-          learn_more_url: '#spotlight',
-        },
-        {
-          id: 'cap-memo',
-          icon: 'note',
-          badge: '',
-          title: '备忘录与待办',
-          description: '聊到一半顺口说一句，自动归类写进多页备忘录或待办清单，网页端同样可直接查看编辑。',
-          links_heading: '随时记录',
-          links: [
-            { label: '多页长期保存', url: '/login' },
-            { label: '阅读使用技巧', url: '/posts' },
-          ],
-          learn_more_label: '了解更多',
-          learn_more_url: '/posts',
-        },
-        {
-          id: 'cap-arena',
-          icon: 'globe',
-          badge: '',
-          title: 'BuugooArena 评测站',
-          description: '布谷旗下免登录大模型真人双盲竞技场，剥离提示词包装，实测各模型中文原生表达与帕累托性价比。',
-          links_heading: '直达榜单',
-          links: [
-            { label: '网感与接梗', url: 'https://arena.buugoo.com/' },
-            { label: '说人话', url: 'https://arena.buugoo.com/?col=plain' },
-            { label: '直接参与盲测', url: 'https://arena.buugoo.com/arena' },
-          ],
-          learn_more_label: '访问评测站',
-          learn_more_url: 'https://arena.buugoo.com',
-        },
-      ],
-    },
-    spotlight: {
-      title: '真实相处',
-      subtitle: '不是有问必答的工具，而是懂分寸的朋友',
-      cta_label: '立即体验',
-      cta_url: '/login?tab=register',
-      items: [
-        {
-          id: 'spot-memory',
-          title: '上周说过的话，今天还记得',
-          description: '不需要重复交代背景，也不必写冗长提示词。聊起近况时，它自然知道你在意的事情，并顺手设好到点提醒。',
-          stage_type: 'chat-demo',
-          image_url: '',
-          stage_title: '记忆与提醒联动',
-          stage_body: '自动关联过往对话中的重要事件，在合适的节点主动设好提醒。',
-          stage_cta_label: `和${safeName}打个招呼`,
-          stage_cta_url: '/login?tab=register',
-        },
-        {
-          id: 'spot-arena',
-          title: 'BuugooArena 真人双盲评测',
-          description: '常见跑分测不出谁接得住梗、谁会好好说话。我们开放了匿名双盲评测站，用独立 Elo 积分与帕累托前沿曲线看清模型真实手感。',
-          stage_type: 'arena-preview',
-          image_url: '',
-          stage_title: '匿名双盲 · 实时排榜',
-          stage_body: '零系统提示词干扰，直接对比两个模型的中文原生表达，免登录即可投票或围观榜单。',
-          stage_cta_label: '访问 BuugooArena',
-          stage_cta_url: 'https://arena.buugoo.com',
-        },
-        {
-          id: 'spot-proactive',
-          title: '到了时间，它会主动找你',
-          description: '支持微信、QQ、Telegram 与网页端同步。无论是半小时后的活动提醒，还是每天早八点的新闻简报，都会准时送到你手边。',
-          stage_type: 'editorial',
-          image_url: '',
-          stage_title: '主动关怀，但懂得边界',
-          stage_body: '所有提醒、定时任务与主动问候都可在设置里一键开关、暂停或修改，聊天节奏始终由你掌握。',
-          stage_cta_label: '查看全部文章',
-          stage_cta_url: '/posts',
-        },
-        {
-          id: 'spot-start',
-          title: '三步开始，认识新朋友',
-          description: '第一步创建账号，第二步挑一种顺眼的性格预设，第三步随便说一句近况。需要连微信或 QQ 时，扫码即可同步全部记忆。',
-          stage_type: 'editorial',
-          image_url: '',
-          stage_title: '一分钟完成上手',
-          stage_body: '无需折腾复杂参数，打开网页即可直接对话；你的记忆、情绪与备忘录随时可查看、编辑或清空。',
-          stage_cta_label: '立即开始',
-          stage_cta_url: '/login?tab=register',
-        },
-      ],
-    },
-    custom_blocks: [],
-    footer: {
-      show_cta_bar: true,
-      cta_heading: `准备好认识${safeName}了吗`,
-      cta_note: '和它聊过的内容只属于你自己，记忆与心情随时可翻开查看或删除。',
-      cta_placeholder: '说一句「你好」开始第一段对话',
-      cta_button_label: '立即开始',
-      cta_button_url: '/login?tab=register',
-      mission: '做有温度、记得住、\n也守得住边界的 AI 朋友',
-      columns: [
-        {
-          title: '产品与能力',
-          links: [
-            { label: '核心能力', url: '#capabilities', icon: 'sparkle' },
-            { label: '真实相处', url: '#spotlight', icon: 'message' },
-            { label: '登录工作台', url: '/login', icon: 'settings' },
-          ],
-        },
-        {
-          title: '文章与动态',
-          links: [
-            { label: '全部文章', url: '/posts', icon: 'book' },
-            { label: '最新动态', url: '#news', icon: 'note' },
-            { label: 'RSS 订阅', url: '/rss.xml', icon: 'link' },
-          ],
-        },
-        {
-          title: '旗下生态',
-          links: [
-            { label: 'BuugooArena 总榜', url: 'https://arena.buugoo.com', icon: 'globe' },
-            { label: '网感与接梗榜单', url: 'https://arena.buugoo.com/', icon: 'star' },
-            { label: '说人话榜单', url: 'https://arena.buugoo.com/?col=plain', icon: 'message' },
-            { label: '参与匿名盲测', url: 'https://arena.buugoo.com/arena', icon: 'code' },
-          ],
-        },
-      ],
-      bottom_note: `和${safeName}聊的内容只属于你自己：记忆和心情可以在设置里翻开查看，也可以随时删除。`,
-      bottom_links: [
-        { label: '文章专栏', url: '/posts' },
-        { label: 'RSS 订阅', url: '/rss.xml' },
-        { label: 'BuugooArena', url: 'https://arena.buugoo.com' },
-      ],
-    },
-  }
-}
-
-const remoteConfig = ref<CmsHomeConfig | null>(null)
-const homeConfig = computed<CmsHomeConfig>(() => {
-  const def = buildDefaultHomeConfig(metaName.value, metaTitle.value, metaTagline.value)
-  const raw = remoteConfig.value
-  if (!raw) return def
-  return {
-    theme: { ...def.theme, ...(raw.theme ?? {}) },
-    header: {
-      ...def.header,
-      ...(raw.header ?? {}),
-      nav_links: Array.isArray(raw.header?.nav_links) ? raw.header.nav_links : def.header.nav_links,
-    },
-    sections: normalizeSections(raw.sections, def.sections),
-    hero: { ...def.hero, ...(raw.hero ?? {}) },
-    showcase: {
-      cards: Array.isArray(raw.showcase?.cards) ? raw.showcase.cards : def.showcase.cards,
-    },
-    news: { ...def.news, ...(raw.news ?? {}) },
-    capabilities: {
-      ...def.capabilities,
-      ...(raw.capabilities ?? {}),
-      items: Array.isArray(raw.capabilities?.items) ? raw.capabilities.items : def.capabilities.items,
-    },
-    spotlight: {
-      ...def.spotlight,
-      ...(raw.spotlight ?? {}),
-      items: Array.isArray(raw.spotlight?.items) ? raw.spotlight.items : def.spotlight.items,
-    },
-    custom_blocks: Array.isArray(raw.custom_blocks) ? raw.custom_blocks : def.custom_blocks,
-    footer: {
-      ...def.footer,
-      ...(raw.footer ?? {}),
-      columns: Array.isArray(raw.footer?.columns) ? raw.footer.columns : def.footer.columns,
-      bottom_links: Array.isArray(raw.footer?.bottom_links) ? raw.footer.bottom_links : def.footer.bottom_links,
-    },
-  }
-})
-
-function normalizeSections(raw: CmsHomeSection[] | undefined, fallback: CmsHomeSection[]): CmsHomeSection[] {
-  if (!Array.isArray(raw) || raw.length === 0) return fallback
-  const fallbackMap = new Map(fallback.map((s) => [s.id, s]))
-  const seen = new Set<CmsHomeSectionId>()
-  const out: CmsHomeSection[] = []
-  for (const item of raw) {
-    if (!item || !VALID_SECTION_IDS.includes(item.id) || seen.has(item.id)) continue
-    seen.add(item.id)
-    out.push({
-      id: item.id,
-      label: item.label || fallbackMap.get(item.id)?.label || item.id,
-      visible: Boolean(item.visible),
-    })
-  }
-  for (const def of fallback) {
-    if (!seen.has(def.id)) out.push(def)
-  }
-  return out
-}
-
-const brandName = computed(() => homeConfig.value.header.brand_name?.trim() || metaName.value)
+const homeConfig = publicHomeConfig
+const brandName = publicBrandName
 const visibleSections = computed(() => homeConfig.value.sections.filter((s) => s.visible))
 const visibleBodySections = computed(() => visibleSections.value.filter((s) => s.id !== 'footer'))
 const footerVisible = computed(() => visibleSections.value.some((s) => s.id === 'footer'))
 const heroIsFirst = computed(() => visibleBodySections.value[0]?.id === 'hero')
-
-// 安全颜色校验与 RGB 转换（用于主题变量与 5 层模糊渐隐底色）
-function safeHexColor(raw: string | undefined, fallback: string): string {
-  const s = (raw ?? '').trim()
-  if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(s)) return s
-  return fallback
-}
-
-function hexToRgbTuple(hex: string): string {
-  const clean = hex.replace('#', '')
-  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean
-  const num = Number.parseInt(full, 16)
-  if (Number.isNaN(num)) return '250, 249, 245'
-  const r = (num >> 16) & 255
-  const g = (num >> 8) & 255
-  const b = num & 255
-  return `${r}, ${g}, ${b}`
-}
-
-const clampedRadius = computed(() => {
-  const n = Number(homeConfig.value.theme.card_radius)
-  if (!Number.isFinite(n)) return 24
-  return Math.min(32, Math.max(16, Math.round(n)))
-})
+const isSerifTheme = isPublicSerifTheme
+const rootThemeStyle = publicThemeStyle
+const resolveLink = resolvePublicLink
 
 const clampedHeroOverlay = computed(() => {
   const n = Number(homeConfig.value.hero.bg_overlay)
@@ -437,108 +80,11 @@ const clampedHeroOverlay = computed(() => {
   return Math.min(80, Math.max(0, Math.round(n))) / 100
 })
 
-const rootThemeStyle = computed(() => {
-  const t = homeConfig.value.theme
-  const canvas = safeHexColor(t.canvas_color, '#faf9f5')
-  const accent = safeHexColor(t.accent_color, '#5b7a4a')
-  const glow1 = safeHexColor(t.hero_glow_primary, '#8fa67f')
-  const glow2 = safeHexColor(t.hero_glow_secondary, '#bcd1ca')
-  return {
-    '--dm-canvas': canvas,
-    '--dm-canvas-rgb': hexToRgbTuple(canvas),
-    '--dm-accent': accent,
-    '--dm-accent-rgb': hexToRgbTuple(accent),
-    '--dm-glow-1': glow1,
-    '--dm-glow-1-rgb': hexToRgbTuple(glow1),
-    '--dm-glow-2': glow2,
-    '--dm-glow-2-rgb': hexToRgbTuple(glow2),
-    '--dm-radius': `${clampedRadius.value}px`,
-  }
-})
-
-const isSerifTheme = computed(() => homeConfig.value.theme.font_style === 'serif')
-
-// 安全 URL 分类与解析（严格拦截 javascript:/data:/vbscript:/协议相对路径 //）
-type LinkTarget =
-  | { kind: 'none'; href: '' }
-  | { kind: 'hash'; href: string; hashId: string }
-  | { kind: 'route'; href: string }
-  | { kind: 'native'; href: string }
-  | { kind: 'external'; href: string }
-
-function safeMediaUrl(raw?: string): string {
-  const u = (raw ?? '').trim()
-  if (!u || /[\u0000-\u001f\u007f]/.test(u)) return ''
-  if (u.startsWith('/') && !u.startsWith('//')) return u
-  if (/^https?:\/\//i.test(u)) return u
-  return ''
-}
-
-function resolveLink(raw?: string): LinkTarget {
-  const u = (raw ?? '').trim()
-  if (!u || /[\u0000-\u001f\u007f]/.test(u)) return { kind: 'none', href: '' }
-  if (u.startsWith('#')) {
-    const id = u.slice(1).trim()
-    if (/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(id)) return { kind: 'hash', href: `#${id}`, hashId: id }
-    return { kind: 'none', href: '' }
-  }
-  if (u.startsWith('/') && !u.startsWith('//')) {
-    if (/\.(xml|txt|json)$/i.test(u) || u.startsWith('/api/')) {
-      return { kind: 'native', href: u }
-    }
-    return { kind: 'route', href: u }
-  }
-  if (/^https?:\/\//i.test(u)) {
-    return { kind: 'external', href: u }
-  }
-  return { kind: 'none', href: '' }
-}
-
-function resolveAuthAwareUrl(rawUrl: string | undefined, fallbackForGuest: string): LinkTarget {
-  const candidate = (rawUrl ?? '').trim() || fallbackForGuest
-  if (isLoggedIn.value && (candidate === '/login' || candidate.startsWith('/login?'))) {
-    return { kind: 'route', href: '/' }
-  }
-  if (!canRegister.value && candidate.startsWith('/login?tab=register')) {
-    return { kind: 'route', href: '/login' }
-  }
-  return resolveLink(candidate)
-}
-
 function safeIconName(raw?: string): ValidIconName {
   const name = (raw ?? '').trim().toLowerCase()
   if (VALID_ICONS.has(name)) return name as ValidIconName
   return 'sparkle'
 }
-
-// 顶栏按钮智能解析（兼容管理员自定义、登录态与注册开关）
-const headerSecondaryCta = computed(() => {
-  if (isLoggedIn.value) return null
-  const customLabel = homeConfig.value.header.secondary_cta_label?.trim()
-  const customUrl = homeConfig.value.header.secondary_cta_url?.trim()
-  if (customLabel) {
-    const target = resolveAuthAwareUrl(customUrl, '/login')
-    return target.kind === 'none' ? null : { label: customLabel, target }
-  }
-  if (!canRegister.value) return null
-  return { label: '登录', target: resolveLink('/login') }
-})
-
-const headerPrimaryCta = computed(() => {
-  if (isLoggedIn.value) {
-    return { label: '回到聊天', target: resolveLink('/') }
-  }
-  const customLabel = homeConfig.value.header.primary_cta_label?.trim()
-  const customUrl = homeConfig.value.header.primary_cta_url?.trim()
-  if (customLabel) {
-    const target = resolveAuthAwareUrl(customUrl, canRegister.value ? '/login?tab=register' : '/login')
-    return target.kind === 'none' ? null : { label: customLabel, target }
-  }
-  if (canRegister.value) {
-    return { label: '免费注册', target: resolveLink('/login?tab=register') }
-  }
-  return { label: '登录', target: resolveLink('/login') }
-})
 
 // Hero 文案与按钮解析
 const heroLines = computed(() => {
@@ -665,24 +211,54 @@ function renderedMarkdown(src?: string): string {
   return renderMarkdown(trimmed)
 }
 
-// 顶栏滚动态、移动端抽屉菜单与滚动显现
+// 顶栏滚动态联动、首屏 GPU 视差与滚动显现
 const root = ref<HTMLElement | null>(null)
-const isScrolled = ref(false)
-const mobileMenuOpen = ref(false)
 let observer: IntersectionObserver | undefined
 let loadedNewsKey = ''
+let postsReqSeq = 0
+let scrollRaf = 0
 
-function onSiteScroll() {
-  const top = root.value?.scrollTop ?? 0
-  isScrolled.value = top > 12
+function prefetchRouteHref(href?: string) {
+  if (!href) return
+  const path = href.split('?')[0]
+  if (path === '/posts') {
+    prefetchPublicRoute('posts')
+    prefetchPostsList()
+  } else if (path.startsWith('/posts/')) {
+    const slug = decodeURIComponent(path.slice('/posts/'.length))
+    if (slug) {
+      prefetchPublicRoute('post-detail')
+      prefetchPostDetail(slug)
+    }
+  } else if (path === '/login') {
+    prefetchPublicRoute('login')
+  }
 }
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && mobileMenuOpen.value) mobileMenuOpen.value = false
+function updateScrollEffects() {
+  scrollRaf = 0
+  const el = root.value
+  const top = el?.scrollTop ?? 0
+  publicHeaderScrolled.value = top > 12
+  if (!el) return
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  if (reduced || !heroIsFirst.value) {
+    el.style.setProperty('--dm-hero-parallax', '0px')
+    return
+  }
+  const vh = el.clientHeight || window.innerHeight || 800
+  if (top <= vh * 1.15) {
+    const shift = Math.min(72, Math.max(0, Math.round(top * 0.18 * 10) / 10))
+    el.style.setProperty('--dm-hero-parallax', `${shift}px`)
+  }
+}
+
+function onSiteScroll() {
+  if (scrollRaf) return
+  scrollRaf = requestAnimationFrame(updateScrollEffects)
 }
 
 function scrollToHash(id: string) {
-  mobileMenuOpen.value = false
   const el = document.getElementById(id)
   if (!el) return
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -691,37 +267,39 @@ function scrollToHash(id: string) {
 
 async function loadPosts(category: string, limit: number) {
   const safeLimit = Math.min(8, Math.max(3, Math.round(Number(limit) || 6)))
-  const key = `${category}::${safeLimit}`
+  const params = {
+    category: category.trim() || undefined,
+    limit: safeLimit,
+  }
+  const key = `${params.category ?? ''}::${safeLimit}`
   if (key === loadedNewsKey && !postsLoading.value) return
   loadedNewsKey = key
-  postsLoading.value = true
+  const seq = ++postsReqSeq
+
+  const cached = getCachedCmsPosts(params)
+  if (cached) {
+    posts.value = Array.isArray(cached.posts) ? cached.posts : []
+    postsLoading.value = false
+  } else {
+    postsLoading.value = true
+  }
+
   try {
-    const res = await api.cmsPosts({
-      category: category.trim() || undefined,
-      limit: safeLimit,
-    })
+    const res = await fetchCmsPostsCached(params, { force: Boolean(cached) })
+    if (seq !== postsReqSeq) return
     posts.value = Array.isArray(res.posts) ? res.posts : []
   } catch {
-    posts.value = []
+    if (seq !== postsReqSeq) return
+    if (!cached) posts.value = []
   } finally {
-    postsLoading.value = false
-  }
-}
-
-async function loadHomeConfig() {
-  try {
-    const res = await api.cmsHome()
-    if (res?.config) {
-      remoteConfig.value = res.config
-    }
-  } catch {
-    // 接口异常时继续保留本地默认配置，保证首页零闪烁可用。
+    if (seq === postsReqSeq) postsLoading.value = false
   }
 }
 
 function setupRevealObserver() {
   observer?.disconnect()
-  const els = root.value?.querySelectorAll('.dm-reveal') ?? []
+  const els = root.value?.querySelectorAll('.dm-reveal:not(.is-in)') ?? []
+  if (!els.length) return
   if (!('IntersectionObserver' in window) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
     els.forEach((el) => el.classList.add('is-in'))
     return
@@ -735,7 +313,7 @@ function setupRevealObserver() {
         }
       }
     },
-    { threshold: 0.08 },
+    { root: root.value ?? null, threshold: 0.08 },
   )
   els.forEach((el) => observer!.observe(el))
 }
@@ -748,18 +326,24 @@ function syncAllCarousels() {
 watch(
   () => [homeConfig.value.news.category, homeConfig.value.news.limit] as const,
   ([category, limit]) => {
-    loadPosts(category ?? '', limit ?? 6)
+    void loadPosts(category ?? '', limit ?? 6)
   },
   { immediate: true },
 )
 
 watch(
-  () => [brandName.value, homeConfig.value.hero.title, homeConfig.value.hero.subtitle] as const,
-  ([site, rawTitle, rawSubtitle]) => {
+  () => [
+    brandName.value,
+    homeConfig.value.hero.title,
+    homeConfig.value.hero.subtitle,
+    homeConfig.value.hero.bg_image_url,
+  ] as const,
+  ([site, rawTitle, rawSubtitle, rawHeroBg]) => {
     const cleanTitle = (rawTitle ?? '').replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim() || site
     const cleanDesc = (rawSubtitle ?? '').replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim() || metaTagline.value
     const homeUrl = toAbsoluteUrl('/welcome')
     const logoUrl = toAbsoluteUrl('/icon-512.png')
+    const ogImg = safeMediaUrl(rawHeroBg) || '/icon-512.png'
     setPageSeo({
       title: cleanTitle,
       description: cleanDesc,
@@ -767,7 +351,7 @@ watch(
       canonicalPath: '/welcome',
       ogType: 'website',
       siteName: site,
-      image: '/icon-512.png',
+      image: ogImg,
       jsonLd: [
         {
           '@context': 'https://schema.org',
@@ -799,6 +383,14 @@ watch(
   { immediate: true },
 )
 
+watch(
+  heroIsFirst,
+  (v) => {
+    publicHeaderTransparent.value = v
+  },
+  { immediate: true },
+)
+
 watch(visibleSections, async () => {
   await nextTick()
   setupRevealObserver()
@@ -806,19 +398,28 @@ watch(visibleSections, async () => {
 })
 
 onMounted(async () => {
-  window.addEventListener('keydown', onKeydown)
   window.addEventListener('resize', syncAllCarousels, { passive: true })
-  void loadHomeConfig()
+  schedulePublicIdlePrefetch()
+  await ensurePublicHomeConfig()
   await nextTick()
-  onSiteScroll()
+  publicHeaderTransparent.value = heroIsFirst.value
+  updateScrollEffects()
   setupRevealObserver()
   syncAllCarousels()
+  const hashTarget = pendingWelcomeHash.value || route.hash.replace(/^#/, '')
+  pendingWelcomeHash.value = ''
+  if (hashTarget) {
+    setTimeout(() => scrollToHash(hashTarget), 60)
+  }
 })
 
 onBeforeUnmount(() => {
+  cancelAnimationFrame(scrollRaf)
+  scrollRaf = 0
   observer?.disconnect()
-  window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('resize', syncAllCarousels)
+  publicHeaderTransparent.value = false
+  publicHeaderScrolled.value = false
 })
 </script>
 
@@ -830,213 +431,7 @@ onBeforeUnmount(() => {
     :style="rootThemeStyle"
     @scroll.passive="onSiteScroll"
   >
-    <!-- 顶栏：5 层渐进渐变模糊（Progressive Gradient Blur），无硬底边线 -->
-    <header
-      class="dm-header"
-      :class="{
-        'dm-header--transparent': heroIsFirst,
-        'dm-header--no-blur': !homeConfig.theme.header_blur,
-        'is-scrolled': isScrolled,
-        'is-open': mobileMenuOpen,
-      }"
-    >
-      <div v-if="homeConfig.theme.header_blur" class="dm-header__blur" aria-hidden="true">
-        <div class="dm-header__blur-layer dm-header__blur-layer--1" />
-        <div class="dm-header__blur-layer dm-header__blur-layer--2" />
-        <div class="dm-header__blur-layer dm-header__blur-layer--3" />
-        <div class="dm-header__blur-layer dm-header__blur-layer--4" />
-        <div class="dm-header__blur-layer dm-header__blur-layer--5" />
-      </div>
-
-      <div class="dm-header__inner">
-        <div class="dm-header__left">
-          <button
-            type="button"
-            class="dm-menu-btn"
-            :aria-expanded="mobileMenuOpen"
-            aria-label="切换导航菜单"
-            @click="mobileMenuOpen = !mobileMenuOpen"
-          >
-            <Icon :name="mobileMenuOpen ? 'x' : 'menu'" :size="18" />
-          </button>
-
-          <RouterLink to="/welcome" class="dm-brand" @click="mobileMenuOpen = false">
-            <img src="/logo.png" :alt="`${brandName}标志`" width="26" height="26" />
-            <strong>{{ brandName }}</strong>
-          </RouterLink>
-
-          <nav class="dm-nav" aria-label="主导航">
-            <template v-for="(item, idx) in homeConfig.header.nav_links" :key="`nav-${idx}-${item.label}`">
-              <button
-                v-if="resolveLink(item.url).kind === 'hash'"
-                type="button"
-                class="dm-nav__item"
-                @click="scrollToHash((resolveLink(item.url) as { kind: 'hash'; hashId: string }).hashId)"
-              >
-                {{ item.label }}
-              </button>
-              <RouterLink
-                v-else-if="resolveLink(item.url).kind === 'route'"
-                :to="resolveLink(item.url).href"
-                class="dm-nav__item"
-              >
-                {{ item.label }}
-              </RouterLink>
-              <a
-                v-else-if="resolveLink(item.url).kind === 'external' || resolveLink(item.url).kind === 'native'"
-                :href="resolveLink(item.url).href"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="dm-nav__item"
-              >
-                {{ item.label }}
-              </a>
-            </template>
-          </nav>
-        </div>
-
-        <div class="dm-actions">
-          <template v-if="headerSecondaryCta">
-            <button
-              v-if="headerSecondaryCta.target.kind === 'hash'"
-              type="button"
-              class="dm-pill dm-pill--glass dm-pill--sm"
-              @click="scrollToHash(headerSecondaryCta.target.hashId)"
-            >
-              {{ headerSecondaryCta.label }}
-            </button>
-            <RouterLink
-              v-else-if="headerSecondaryCta.target.kind === 'route'"
-              :to="headerSecondaryCta.target.href"
-              class="dm-pill dm-pill--glass dm-pill--sm"
-            >
-              {{ headerSecondaryCta.label }}
-            </RouterLink>
-            <a
-              v-else-if="headerSecondaryCta.target.kind === 'external' || headerSecondaryCta.target.kind === 'native'"
-              :href="headerSecondaryCta.target.href"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="dm-pill dm-pill--glass dm-pill--sm"
-            >
-              {{ headerSecondaryCta.label }}
-            </a>
-          </template>
-
-          <template v-if="headerPrimaryCta">
-            <button
-              v-if="headerPrimaryCta.target.kind === 'hash'"
-              type="button"
-              class="dm-pill dm-pill--ink dm-pill--sm"
-              @click="scrollToHash(headerPrimaryCta.target.hashId)"
-            >
-              {{ headerPrimaryCta.label }}
-            </button>
-            <RouterLink
-              v-else-if="headerPrimaryCta.target.kind === 'route'"
-              :to="headerPrimaryCta.target.href"
-              class="dm-pill dm-pill--ink dm-pill--sm"
-            >
-              {{ headerPrimaryCta.label }}
-            </RouterLink>
-            <a
-              v-else-if="headerPrimaryCta.target.kind === 'external' || headerPrimaryCta.target.kind === 'native'"
-              :href="headerPrimaryCta.target.href"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="dm-pill dm-pill--ink dm-pill--sm"
-            >
-              {{ headerPrimaryCta.label }}
-            </a>
-          </template>
-        </div>
-      </div>
-
-      <!-- 移动端毛玻璃折叠抽屉 -->
-      <Transition name="dm-drawer">
-        <div v-if="mobileMenuOpen" class="dm-drawer" role="dialog" aria-label="移动端导航">
-          <nav class="dm-drawer__nav">
-            <template v-for="(item, idx) in homeConfig.header.nav_links" :key="`mnav-${idx}-${item.label}`">
-              <button
-                v-if="resolveLink(item.url).kind === 'hash'"
-                type="button"
-                class="dm-drawer__link"
-                @click="scrollToHash((resolveLink(item.url) as { kind: 'hash'; hashId: string }).hashId)"
-              >
-                <span>{{ item.label }}</span>
-                <Icon name="chevron" :size="16" />
-              </button>
-              <RouterLink
-                v-else-if="resolveLink(item.url).kind === 'route'"
-                :to="resolveLink(item.url).href"
-                class="dm-drawer__link"
-                @click="mobileMenuOpen = false"
-              >
-                <span>{{ item.label }}</span>
-                <Icon name="chevron" :size="16" />
-              </RouterLink>
-              <a
-                v-else-if="resolveLink(item.url).kind === 'external' || resolveLink(item.url).kind === 'native'"
-                :href="resolveLink(item.url).href"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="dm-drawer__link"
-                @click="mobileMenuOpen = false"
-              >
-                <span>{{ item.label }}</span>
-                <Icon name="chevron" :size="16" />
-              </a>
-            </template>
-          </nav>
-
-          <div class="dm-drawer__actions">
-            <template v-if="headerPrimaryCta">
-              <RouterLink
-                v-if="headerPrimaryCta.target.kind === 'route'"
-                :to="headerPrimaryCta.target.href"
-                class="dm-pill dm-pill--ink"
-                @click="mobileMenuOpen = false"
-              >
-                {{ headerPrimaryCta.label }}
-              </RouterLink>
-              <a
-                v-else-if="headerPrimaryCta.target.kind === 'external' || headerPrimaryCta.target.kind === 'native'"
-                :href="headerPrimaryCta.target.href"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="dm-pill dm-pill--ink"
-                @click="mobileMenuOpen = false"
-              >
-                {{ headerPrimaryCta.label }}
-              </a>
-            </template>
-
-            <template v-if="headerSecondaryCta">
-              <RouterLink
-                v-if="headerSecondaryCta.target.kind === 'route'"
-                :to="headerSecondaryCta.target.href"
-                class="dm-pill dm-pill--glass"
-                @click="mobileMenuOpen = false"
-              >
-                {{ headerSecondaryCta.label }}
-              </RouterLink>
-              <a
-                v-else-if="headerSecondaryCta.target.kind === 'external' || headerSecondaryCta.target.kind === 'native'"
-                :href="headerSecondaryCta.target.href"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="dm-pill dm-pill--glass"
-                @click="mobileMenuOpen = false"
-              >
-                {{ headerSecondaryCta.label }}
-              </a>
-            </template>
-          </div>
-        </div>
-      </Transition>
-    </header>
-
-    <main>
+    <main :class="{ 'dm-main--offset': !heroIsFirst }">
       <template v-for="sec in visibleBodySections" :key="sec.id">
         <!-- 区块 1：满屏沉浸大气 Hero（1:1 对齐 DeepMind 首屏构图） -->
         <section
@@ -1055,6 +450,8 @@ onBeforeUnmount(() => {
               :src="heroBgImage"
               alt=""
               class="dm-hero__bg-img"
+              fetchpriority="high"
+              decoding="async"
               @error="onImgError('hero-bg')"
             />
             <div
@@ -1074,7 +471,12 @@ onBeforeUnmount(() => {
           <div class="dm-hero__inner">
             <div class="dm-hero__center">
               <h1 class="dm-hero__title">
-                <span v-for="(line, i) in heroLines" :key="`hl-${i}`" class="dm-hero__title-line">{{ line }}</span>
+                <span
+                  v-for="(line, i) in heroLines"
+                  :key="`hl-${i}`"
+                  class="dm-hero__title-line"
+                  :style="{ '--line-i': i }"
+                >{{ line }}</span>
               </h1>
               <p v-if="homeConfig.hero.subtitle" class="dm-hero__subtitle">{{ homeConfig.hero.subtitle }}</p>
             </div>
@@ -1094,6 +496,8 @@ onBeforeUnmount(() => {
                     v-else-if="heroPrimaryCta.target.kind === 'route'"
                     :to="heroPrimaryCta.target.href"
                     class="dm-pill dm-pill--ink dm-pill--hero"
+                    @pointerenter="prefetchRouteHref(heroPrimaryCta.target.href)"
+                    @focus="prefetchRouteHref(heroPrimaryCta.target.href)"
                   >
                     {{ heroPrimaryCta.label }}
                   </RouterLink>
@@ -1121,6 +525,8 @@ onBeforeUnmount(() => {
                     v-else-if="heroSecondaryCta.target.kind === 'route'"
                     :to="heroSecondaryCta.target.href"
                     class="dm-pill dm-pill--hero-glass dm-pill--hero"
+                    @pointerenter="prefetchRouteHref(heroSecondaryCta.target.href)"
+                    @focus="prefetchRouteHref(heroSecondaryCta.target.href)"
                   >
                     {{ heroSecondaryCta.label }}
                   </RouterLink>
@@ -1156,6 +562,7 @@ onBeforeUnmount(() => {
                 :key="card.id || `card-${idx}`"
                 class="dm-scard"
                 :class="`dm-scard--${card.theme || 'dark'}`"
+                :style="{ '--card-i': Math.min(idx, 5) }"
               >
                 <img
                   v-if="resolveImg(`scard-${idx}`, card.image_url)"
@@ -1163,6 +570,7 @@ onBeforeUnmount(() => {
                   :alt="card.title"
                   class="dm-scard__bg"
                   loading="lazy"
+                  decoding="async"
                   @error="onImgError(`scard-${idx}`)"
                 />
                 <div v-if="resolveImg(`scard-${idx}`, card.image_url)" class="dm-scard__scrim" aria-hidden="true" />
@@ -1193,6 +601,8 @@ onBeforeUnmount(() => {
                       v-else-if="resolveLink(card.primary_url).kind === 'route'"
                       :to="resolveAuthAwareUrl(card.primary_url, '/login').href"
                       class="dm-pill dm-pill--light dm-pill--card"
+                      @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(card.primary_url, '/login').href)"
+                      @focus="prefetchRouteHref(resolveAuthAwareUrl(card.primary_url, '/login').href)"
                     >
                       {{ card.primary_label }}
                     </RouterLink>
@@ -1220,6 +630,8 @@ onBeforeUnmount(() => {
                       v-else-if="resolveLink(card.secondary_url).kind === 'route'"
                       :to="resolveAuthAwareUrl(card.secondary_url, '/login').href"
                       class="dm-pill dm-pill--dark-glass dm-pill--card"
+                      @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(card.secondary_url, '/login').href)"
+                      @focus="prefetchRouteHref(resolveAuthAwareUrl(card.secondary_url, '/login').href)"
                     >
                       {{ card.secondary_label }}
                     </RouterLink>
@@ -1271,6 +683,8 @@ onBeforeUnmount(() => {
                 v-if="resolveLink(homeConfig.news.view_all_url || '/posts').kind === 'route'"
                 :to="resolveLink(homeConfig.news.view_all_url || '/posts').href"
                 class="dm-pill dm-pill--outline dm-pill--sm"
+                @pointerenter="prefetchRouteHref(resolveLink(homeConfig.news.view_all_url || '/posts').href)"
+                @focus="prefetchRouteHref(resolveLink(homeConfig.news.view_all_url || '/posts').href)"
               >
                 {{ homeConfig.news.view_all_label }}
               </RouterLink>
@@ -1304,13 +718,19 @@ onBeforeUnmount(() => {
           <!-- 有文章时的 DeepMind 不对称双栏 -->
           <div v-else-if="leadPost" class="dm-news-grid" :class="{ 'dm-news-grid--single': sidePosts.length === 0 }">
             <article class="dm-news-lead-col">
-              <RouterLink :to="`/posts/${leadPost.slug}`" class="dm-news-lead">
+              <RouterLink
+                :to="`/posts/${leadPost.slug}`"
+                class="dm-news-lead"
+                @pointerenter="prefetchPostDetail(leadPost.slug); prefetchPublicRoute('post-detail')"
+                @focus="prefetchPostDetail(leadPost.slug); prefetchPublicRoute('post-detail')"
+              >
                 <h3 class="dm-news-lead__title">{{ leadPost.title }}</h3>
                 <div class="dm-news-meta">
                   <time v-if="leadPost.published_at || leadPost.created_at" :datetime="leadPost.published_at || leadPost.created_at">
                     {{ formatMonthDate(leadPost.published_at || leadPost.created_at) }}
                   </time>
                   <span v-if="leadPost.category" class="dm-news-meta__cat">{{ leadPost.category }}</span>
+                  <span class="dm-news-meta__views">阅读 {{ formatViewCount(leadPost.view_count) }}</span>
                   <span class="dm-news-meta__more">
                     <span>阅读全文</span>
                     <Icon name="chevron" :size="14" class="dm-arrow-shift" />
@@ -1322,6 +742,7 @@ onBeforeUnmount(() => {
                     :src="resolveImg(`post-${leadPost.slug}`, leadPost.cover_url)"
                     :alt="leadPost.title"
                     loading="lazy"
+                    decoding="async"
                     @error="onImgError(`post-${leadPost.slug}`)"
                   />
                   <div v-else class="dm-cover-art" :class="coverThemeClass(leadPost.cover_theme, 0)" aria-hidden="true">
@@ -1338,14 +759,25 @@ onBeforeUnmount(() => {
             </article>
 
             <div v-if="sidePosts.length > 0" class="dm-news-list">
-              <article v-for="post in sidePosts" :key="post.id" class="dm-news-row">
-                <RouterLink :to="`/posts/${post.slug}`" class="dm-news-row__link">
+              <article
+                v-for="(post, rIdx) in sidePosts"
+                :key="post.id"
+                class="dm-news-row"
+                :style="{ '--row-i': Math.min(rIdx, 6) }"
+              >
+                <RouterLink
+                  :to="`/posts/${post.slug}`"
+                  class="dm-news-row__link"
+                  @pointerenter="prefetchPostDetail(post.slug); prefetchPublicRoute('post-detail')"
+                  @focus="prefetchPostDetail(post.slug); prefetchPublicRoute('post-detail')"
+                >
                   <h3 class="dm-news-row__title">{{ post.title }}</h3>
                   <div class="dm-news-meta">
                     <time v-if="post.published_at || post.created_at" :datetime="post.published_at || post.created_at">
                       {{ formatMonthDate(post.published_at || post.created_at) }}
                     </time>
                     <span v-if="post.category" class="dm-news-meta__cat">{{ post.category }}</span>
+                    <span class="dm-news-meta__views">阅读 {{ formatViewCount(post.view_count) }}</span>
                     <span class="dm-news-meta__more">
                       <span>阅读全文</span>
                       <Icon name="chevron" :size="14" class="dm-arrow-shift" />
@@ -1362,7 +794,14 @@ onBeforeUnmount(() => {
               <h3>文章与产品动态即将更新</h3>
               <p>管理员发布第一篇文章后，这里会自动展示最新精选内容、使用指南与版本说明。</p>
             </div>
-            <RouterLink to="/posts" class="dm-pill dm-pill--outline dm-pill--sm">前往文章专栏</RouterLink>
+            <RouterLink
+              to="/posts"
+              class="dm-pill dm-pill--outline dm-pill--sm"
+              @pointerenter="prefetchRouteHref('/posts')"
+              @focus="prefetchRouteHref('/posts')"
+            >
+              前往文章专栏
+            </RouterLink>
           </div>
         </section>
 
@@ -1391,6 +830,8 @@ onBeforeUnmount(() => {
                   v-else-if="resolveLink(homeConfig.capabilities.cta_url).kind === 'route'"
                   :to="resolveLink(homeConfig.capabilities.cta_url).href"
                   class="dm-pill dm-pill--outline dm-pill--sm"
+                  @pointerenter="prefetchRouteHref(resolveLink(homeConfig.capabilities.cta_url).href)"
+                  @focus="prefetchRouteHref(resolveLink(homeConfig.capabilities.cta_url).href)"
                 >
                   {{ homeConfig.capabilities.cta_label }}
                 </RouterLink>
@@ -1417,6 +858,7 @@ onBeforeUnmount(() => {
                 v-for="(item, idx) in homeConfig.capabilities.items"
                 :key="item.id || `cap-${idx}`"
                 class="dm-cap-col"
+                :style="{ '--card-i': Math.min(idx, 5) }"
               >
                 <div class="dm-cap-icon-wrap">
                   <div class="dm-cap-icon">
@@ -1445,6 +887,8 @@ onBeforeUnmount(() => {
                         v-else-if="resolveLink(lnk.url).kind === 'route'"
                         :to="resolveAuthAwareUrl(lnk.url, '/login').href"
                         class="dm-cap-link"
+                        @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(lnk.url, '/login').href)"
+                        @focus="prefetchRouteHref(resolveAuthAwareUrl(lnk.url, '/login').href)"
                       >
                         <span>{{ lnk.label }}</span>
                         <Icon name="chevron" :size="14" class="dm-arrow-shift" />
@@ -1476,6 +920,8 @@ onBeforeUnmount(() => {
                     v-else-if="resolveLink(item.learn_more_url).kind === 'route'"
                     :to="resolveAuthAwareUrl(item.learn_more_url, '/posts').href"
                     class="dm-cap-more"
+                    @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(item.learn_more_url, '/posts').href)"
+                    @focus="prefetchRouteHref(resolveAuthAwareUrl(item.learn_more_url, '/posts').href)"
                   >
                     {{ item.learn_more_label }}
                   </RouterLink>
@@ -1541,6 +987,8 @@ onBeforeUnmount(() => {
                 v-else-if="resolveLink(homeConfig.spotlight.cta_url).kind === 'route'"
                 :to="resolveAuthAwareUrl(homeConfig.spotlight.cta_url, '/login').href"
                 class="dm-pill dm-pill--outline dm-pill--sm"
+                @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(homeConfig.spotlight.cta_url, '/login').href)"
+                @focus="prefetchRouteHref(resolveAuthAwareUrl(homeConfig.spotlight.cta_url, '/login').href)"
               >
                 {{ homeConfig.spotlight.cta_label }}
               </RouterLink>
@@ -1581,187 +1029,208 @@ onBeforeUnmount(() => {
             </div>
 
             <div v-if="activeSpotlight" class="dm-stage" role="tabpanel">
-              <!-- 舞台模式 1：实时对话 + 记忆与提醒工具演示 -->
-              <div v-if="activeSpotlight.stage_type === 'chat-demo'" class="dm-stage-chat">
-                <div class="dm-stage-chat__bar">
-                  <span class="dm-stage-dot" aria-hidden="true" />
-                  <span class="dm-stage-chat__label">{{ activeSpotlight.stage_title || '真实相处片段' }}</span>
-                  <span class="dm-stage-chat__tag">记忆 · 情绪 · 提醒</span>
-                </div>
-
-                <div class="dm-chat-stream">
-                  <p class="dm-bubble dm-bubble--me">今天下午面试有点紧张</p>
-                  <p class="dm-bubble">是上周提过的那家游戏公司吗</p>
-                  <p class="dm-bubble">你准备得已经很扎实了，作品集逻辑很顺，放轻松</p>
-                  <p class="dm-bubble dm-bubble--me">对，下午三点开始</p>
-                  <p class="dm-bubble">那我两点半喊你一声，面完回来跟我聊聊</p>
-                </div>
-
-                <div class="dm-stage-tool">
-                  <Icon name="clock" :size="15" />
-                  <span>已自动建立提醒 · 今天 14:30</span>
-                </div>
-
-                <div class="dm-stage-foot">
-                  <p v-if="activeSpotlight.stage_body">{{ activeSpotlight.stage_body }}</p>
-                  <template v-if="activeSpotlight.stage_cta_label && resolveLink(activeSpotlight.stage_cta_url).kind !== 'none'">
-                    <RouterLink
-                      v-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'route'"
-                      :to="resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/login').href"
-                      class="dm-pill dm-pill--ink dm-pill--sm"
-                    >
-                      {{ activeSpotlight.stage_cta_label }}
-                    </RouterLink>
-                    <a
-                      v-else-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'external' || resolveLink(activeSpotlight.stage_cta_url).kind === 'native'"
-                      :href="resolveLink(activeSpotlight.stage_cta_url).href"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="dm-pill dm-pill--ink dm-pill--sm"
-                    >
-                      {{ activeSpotlight.stage_cta_label }}
-                    </a>
-                  </template>
-                </div>
-              </div>
-
-              <!-- 舞台模式 2：BuugooArena 双盲对战 + 帕累托曲线预览 -->
-              <div v-else-if="activeSpotlight.stage_type === 'arena-preview'" class="dm-stage-arena">
-                <div class="dm-stage-arena__top">
-                  <div>
-                    <span class="dm-stage-arena__eyebrow">BuugooArena · arena.buugoo.com</span>
-                    <h3>{{ activeSpotlight.stage_title || '真人匿名双盲对战' }}</h3>
+              <Transition name="dm-stage" mode="out-in">
+                <!-- 舞台模式 1：实时对话 + 记忆与提醒工具演示 -->
+                <div
+                  v-if="activeSpotlight.stage_type === 'chat-demo'"
+                  :key="`chat-${activeSpotlight.id || activeSpotlightIdx}`"
+                  class="dm-stage-chat"
+                >
+                  <div class="dm-stage-chat__bar">
+                    <span class="dm-stage-dot" aria-hidden="true" />
+                    <span class="dm-stage-chat__label">{{ activeSpotlight.stage_title || '真实相处片段' }}</span>
+                    <span class="dm-stage-chat__tag">记忆 · 情绪 · 提醒</span>
                   </div>
-                  <span class="dm-stage-arena__pill">免登录 · 实时排榜</span>
-                </div>
 
-                <div class="dm-arena-duel">
-                  <div class="dm-arena-card">
-                    <span class="dm-arena-card__tag">模型 A · 匿名</span>
-                    <p>「别急着背模板，把你最顺手的一个项目拆成背景、取舍和结果三句话，对方听得懂比词藻华丽更重要。」</p>
+                  <div class="dm-chat-stream">
+                    <p class="dm-bubble dm-bubble--me">今天下午面试有点紧张</p>
+                    <p class="dm-bubble">是上周提过的那家游戏公司吗</p>
+                    <p class="dm-bubble">你准备得已经很扎实了，作品集逻辑很顺，放轻松</p>
+                    <p class="dm-bubble dm-bubble--me">对，下午三点开始</p>
+                    <p class="dm-bubble">那我两点半喊你一声，面完回来跟我聊聊</p>
                   </div>
-                  <div class="dm-arena-card dm-arena-card--alt">
-                    <span class="dm-arena-card__tag">模型 B · 匿名</span>
-                    <p>「感谢您的提问。面试准备建议如下：一、充分了解公司文化；二、梳理个人核心竞争力……」</p>
-                  </div>
-                </div>
 
-                <div class="dm-arena-chart" aria-hidden="true">
-                  <div class="dm-arena-chart__head">
-                    <span>独立 K=32 Elo 积分 × 帕累托性价比前沿</span>
-                    <span>网感与接梗 · 说人话</span>
+                  <div class="dm-stage-tool">
+                    <Icon name="clock" :size="15" />
+                    <span>已自动建立提醒 · 今天 14:30</span>
                   </div>
-                  <svg viewBox="0 0 520 112" fill="none" class="dm-arena-svg">
-                    <line x1="20" y1="92" x2="500" y2="92" stroke="currentColor" stroke-opacity="0.12" />
-                    <line x1="20" y1="54" x2="500" y2="54" stroke="currentColor" stroke-opacity="0.08" stroke-dasharray="4 4" />
-                    <path d="M 48 84 Q 140 52, 260 34 T 468 18" stroke="var(--dm-accent)" stroke-width="2" fill="none" />
-                    <circle cx="96" cy="70" r="4.5" fill="var(--dm-accent)" />
-                    <circle cx="192" cy="46" r="5" fill="var(--dm-accent)" />
-                    <circle cx="310" cy="28" r="5.5" fill="var(--dm-accent)" />
-                    <circle cx="442" cy="20" r="6" fill="#141413" />
-                    <circle cx="152" cy="78" r="3.5" fill="currentColor" fill-opacity="0.28" />
-                    <circle cx="256" cy="64" r="3.5" fill="currentColor" fill-opacity="0.28" />
-                    <circle cx="366" cy="54" r="3.5" fill="currentColor" fill-opacity="0.28" />
-                  </svg>
-                </div>
 
-                <div class="dm-stage-foot">
-                  <p v-if="activeSpotlight.stage_body">{{ activeSpotlight.stage_body }}</p>
-                  <div class="dm-stage-foot__btns">
-                    <a
-                      :href="resolveLink(activeSpotlight.stage_cta_url || 'https://arena.buugoo.com').href || 'https://arena.buugoo.com'"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="dm-pill dm-pill--ink dm-pill--sm"
-                    >
-                      {{ activeSpotlight.stage_cta_label || '访问 BuugooArena' }}
-                    </a>
-                    <a
-                      href="https://arena.buugoo.com/arena"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="dm-pill dm-pill--outline dm-pill--sm"
-                    >
-                      去盲测一局
-                    </a>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 舞台模式 3：管理员自定义配图 -->
-              <div v-else-if="activeSpotlight.stage_type === 'image'" class="dm-stage-image">
-                <img
-                  v-if="resolveImg(`spot-${activeSpotlight.id}`, activeSpotlight.image_url)"
-                  :src="resolveImg(`spot-${activeSpotlight.id}`, activeSpotlight.image_url)"
-                  :alt="activeSpotlight.stage_title || activeSpotlight.title"
-                  class="dm-stage-image__pic"
-                  loading="lazy"
-                  @error="onImgError(`spot-${activeSpotlight.id}`)"
-                />
-                <div v-else class="dm-stage-image__fallback" aria-hidden="true">
-                  <Icon name="image" :size="36" />
-                </div>
-                <div v-if="activeSpotlight.stage_title || activeSpotlight.stage_body || activeSpotlight.stage_cta_label" class="dm-stage-image__caption">
-                  <div>
-                    <h3 v-if="activeSpotlight.stage_title">{{ activeSpotlight.stage_title }}</h3>
+                  <div class="dm-stage-foot">
                     <p v-if="activeSpotlight.stage_body">{{ activeSpotlight.stage_body }}</p>
+                    <template v-if="activeSpotlight.stage_cta_label && resolveLink(activeSpotlight.stage_cta_url).kind !== 'none'">
+                      <RouterLink
+                        v-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'route'"
+                        :to="resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/login').href"
+                        class="dm-pill dm-pill--ink dm-pill--sm"
+                        @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/login').href)"
+                        @focus="prefetchRouteHref(resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/login').href)"
+                      >
+                        {{ activeSpotlight.stage_cta_label }}
+                      </RouterLink>
+                      <a
+                        v-else-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'external' || resolveLink(activeSpotlight.stage_cta_url).kind === 'native'"
+                        :href="resolveLink(activeSpotlight.stage_cta_url).href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="dm-pill dm-pill--ink dm-pill--sm"
+                      >
+                        {{ activeSpotlight.stage_cta_label }}
+                      </a>
+                    </template>
                   </div>
-                  <template v-if="activeSpotlight.stage_cta_label && resolveLink(activeSpotlight.stage_cta_url).kind !== 'none'">
-                    <RouterLink
-                      v-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'route'"
-                      :to="resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/posts').href"
-                      class="dm-pill dm-pill--ink dm-pill--sm"
-                    >
-                      {{ activeSpotlight.stage_cta_label }}
-                    </RouterLink>
-                    <a
-                      v-else-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'external' || resolveLink(activeSpotlight.stage_cta_url).kind === 'native'"
-                      :href="resolveLink(activeSpotlight.stage_cta_url).href"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="dm-pill dm-pill--ink dm-pill--sm"
-                    >
-                      {{ activeSpotlight.stage_cta_label }}
-                    </a>
-                  </template>
                 </div>
-              </div>
 
-              <!-- 舞台模式 4：编辑大字要点卡 -->
-              <div v-else class="dm-stage-editorial">
-                <div class="dm-stage-editorial__ambient" aria-hidden="true" />
-                <div class="dm-stage-editorial__content">
-                  <span class="dm-stage-editorial__index">{{ String(activeSpotlightIdx + 1).padStart(2, '0') }}</span>
-                  <h3>{{ activeSpotlight.stage_title || activeSpotlight.title }}</h3>
-                  <p>{{ activeSpotlight.stage_body || activeSpotlight.description }}</p>
-                  <div v-if="activeSpotlight.stage_cta_label && resolveLink(activeSpotlight.stage_cta_url).kind !== 'none'" class="dm-stage-editorial__actions">
-                    <button
-                      v-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'hash'"
-                      type="button"
-                      class="dm-pill dm-pill--ink"
-                      @click="scrollToHash((resolveLink(activeSpotlight.stage_cta_url) as { kind: 'hash'; hashId: string }).hashId)"
-                    >
-                      {{ activeSpotlight.stage_cta_label }}
-                    </button>
-                    <RouterLink
-                      v-else-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'route'"
-                      :to="resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/login').href"
-                      class="dm-pill dm-pill--ink"
-                    >
-                      {{ activeSpotlight.stage_cta_label }}
-                    </RouterLink>
-                    <a
-                      v-else
-                      :href="resolveLink(activeSpotlight.stage_cta_url).href"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="dm-pill dm-pill--ink"
-                    >
-                      {{ activeSpotlight.stage_cta_label }}
-                    </a>
+                <!-- 舞台模式 2：BuugooArena 双盲对战 + 帕累托曲线预览 -->
+                <div
+                  v-else-if="activeSpotlight.stage_type === 'arena-preview'"
+                  :key="`arena-${activeSpotlight.id || activeSpotlightIdx}`"
+                  class="dm-stage-arena"
+                >
+                  <div class="dm-stage-arena__top">
+                    <div>
+                      <span class="dm-stage-arena__eyebrow">BuugooArena · arena.buugoo.com</span>
+                      <h3>{{ activeSpotlight.stage_title || '真人匿名双盲对战' }}</h3>
+                    </div>
+                    <span class="dm-stage-arena__pill">免登录 · 实时排榜</span>
+                  </div>
+
+                  <div class="dm-arena-duel">
+                    <div class="dm-arena-card">
+                      <span class="dm-arena-card__tag">模型 A · 匿名</span>
+                      <p>「别急着背模板，把你最顺手的一个项目拆成背景、取舍和结果三句话，对方听得懂比词藻华丽更重要。」</p>
+                    </div>
+                    <div class="dm-arena-card dm-arena-card--alt">
+                      <span class="dm-arena-card__tag">模型 B · 匿名</span>
+                      <p>「感谢您的提问。面试准备建议如下：一、充分了解公司文化；二、梳理个人核心竞争力……」</p>
+                    </div>
+                  </div>
+
+                  <div class="dm-arena-chart" aria-hidden="true">
+                    <div class="dm-arena-chart__head">
+                      <span>独立 K=32 Elo 积分 × 帕累托性价比前沿</span>
+                      <span>网感与接梗 · 说人话</span>
+                    </div>
+                    <svg viewBox="0 0 520 112" fill="none" class="dm-arena-svg">
+                      <line x1="20" y1="92" x2="500" y2="92" stroke="currentColor" stroke-opacity="0.12" />
+                      <line x1="20" y1="54" x2="500" y2="54" stroke="currentColor" stroke-opacity="0.08" stroke-dasharray="4 4" />
+                      <path d="M 48 84 Q 140 52, 260 34 T 468 18" stroke="var(--dm-accent)" stroke-width="2" fill="none" />
+                      <circle cx="96" cy="70" r="4.5" fill="var(--dm-accent)" />
+                      <circle cx="192" cy="46" r="5" fill="var(--dm-accent)" />
+                      <circle cx="310" cy="28" r="5.5" fill="var(--dm-accent)" />
+                      <circle cx="442" cy="20" r="6" fill="#141413" />
+                      <circle cx="152" cy="78" r="3.5" fill="currentColor" fill-opacity="0.28" />
+                      <circle cx="256" cy="64" r="3.5" fill="currentColor" fill-opacity="0.28" />
+                      <circle cx="366" cy="54" r="3.5" fill="currentColor" fill-opacity="0.28" />
+                    </svg>
+                  </div>
+
+                  <div class="dm-stage-foot">
+                    <p v-if="activeSpotlight.stage_body">{{ activeSpotlight.stage_body }}</p>
+                    <div class="dm-stage-foot__btns">
+                      <a
+                        :href="resolveLink(activeSpotlight.stage_cta_url || 'https://arena.buugoo.com').href || 'https://arena.buugoo.com'"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="dm-pill dm-pill--ink dm-pill--sm"
+                      >
+                        {{ activeSpotlight.stage_cta_label || '访问 BuugooArena' }}
+                      </a>
+                      <a
+                        href="https://arena.buugoo.com/arena"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="dm-pill dm-pill--outline dm-pill--sm"
+                      >
+                        去盲测一局
+                      </a>
+                    </div>
                   </div>
                 </div>
-              </div>
+
+                <!-- 舞台模式 3：管理员自定义配图 -->
+                <div
+                  v-else-if="activeSpotlight.stage_type === 'image'"
+                  :key="`img-${activeSpotlight.id || activeSpotlightIdx}`"
+                  class="dm-stage-image"
+                >
+                  <img
+                    v-if="resolveImg(`spot-${activeSpotlight.id}`, activeSpotlight.image_url)"
+                    :src="resolveImg(`spot-${activeSpotlight.id}`, activeSpotlight.image_url)"
+                    :alt="activeSpotlight.stage_title || activeSpotlight.title"
+                    class="dm-stage-image__pic"
+                    loading="lazy"
+                    decoding="async"
+                    @error="onImgError(`spot-${activeSpotlight.id}`)"
+                  />
+                  <div v-else class="dm-stage-image__fallback" aria-hidden="true">
+                    <Icon name="image" :size="36" />
+                  </div>
+                  <div v-if="activeSpotlight.stage_title || activeSpotlight.stage_body || activeSpotlight.stage_cta_label" class="dm-stage-image__caption">
+                    <div>
+                      <h3 v-if="activeSpotlight.stage_title">{{ activeSpotlight.stage_title }}</h3>
+                      <p v-if="activeSpotlight.stage_body">{{ activeSpotlight.stage_body }}</p>
+                    </div>
+                    <template v-if="activeSpotlight.stage_cta_label && resolveLink(activeSpotlight.stage_cta_url).kind !== 'none'">
+                      <RouterLink
+                        v-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'route'"
+                        :to="resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/posts').href"
+                        class="dm-pill dm-pill--ink dm-pill--sm"
+                        @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/posts').href)"
+                        @focus="prefetchRouteHref(resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/posts').href)"
+                      >
+                        {{ activeSpotlight.stage_cta_label }}
+                      </RouterLink>
+                      <a
+                        v-else-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'external' || resolveLink(activeSpotlight.stage_cta_url).kind === 'native'"
+                        :href="resolveLink(activeSpotlight.stage_cta_url).href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="dm-pill dm-pill--ink dm-pill--sm"
+                      >
+                        {{ activeSpotlight.stage_cta_label }}
+                      </a>
+                    </template>
+                  </div>
+                </div>
+
+                <!-- 舞台模式 4：编辑大字要点卡 -->
+                <div v-else :key="`edit-${activeSpotlight.id || activeSpotlightIdx}`" class="dm-stage-editorial">
+                  <div class="dm-stage-editorial__ambient" aria-hidden="true" />
+                  <div class="dm-stage-editorial__content">
+                    <span class="dm-stage-editorial__index">{{ String(activeSpotlightIdx + 1).padStart(2, '0') }}</span>
+                    <h3>{{ activeSpotlight.stage_title || activeSpotlight.title }}</h3>
+                    <p>{{ activeSpotlight.stage_body || activeSpotlight.description }}</p>
+                    <div v-if="activeSpotlight.stage_cta_label && resolveLink(activeSpotlight.stage_cta_url).kind !== 'none'" class="dm-stage-editorial__actions">
+                      <button
+                        v-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'hash'"
+                        type="button"
+                        class="dm-pill dm-pill--ink"
+                        @click="scrollToHash((resolveLink(activeSpotlight.stage_cta_url) as { kind: 'hash'; hashId: string }).hashId)"
+                      >
+                        {{ activeSpotlight.stage_cta_label }}
+                      </button>
+                      <RouterLink
+                        v-else-if="resolveLink(activeSpotlight.stage_cta_url).kind === 'route'"
+                        :to="resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/login').href"
+                        class="dm-pill dm-pill--ink"
+                        @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/login').href)"
+                        @focus="prefetchRouteHref(resolveAuthAwareUrl(activeSpotlight.stage_cta_url, '/login').href)"
+                      >
+                        {{ activeSpotlight.stage_cta_label }}
+                      </RouterLink>
+                      <a
+                        v-else
+                        :href="resolveLink(activeSpotlight.stage_cta_url).href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="dm-pill dm-pill--ink"
+                      >
+                        {{ activeSpotlight.stage_cta_label }}
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </Transition>
             </div>
           </div>
         </section>
@@ -1810,6 +1279,8 @@ onBeforeUnmount(() => {
                       :to="resolveAuthAwareUrl(block.cta_url, '/login').href"
                       class="dm-pill"
                       :class="block.theme === 'dark' ? 'dm-pill--light' : 'dm-pill--ink'"
+                      @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(block.cta_url, '/login').href)"
+                      @focus="prefetchRouteHref(resolveAuthAwareUrl(block.cta_url, '/login').href)"
                     >
                       {{ block.cta_label }}
                     </RouterLink>
@@ -1840,6 +1311,8 @@ onBeforeUnmount(() => {
                       :to="resolveAuthAwareUrl(block.secondary_url, '/posts').href"
                       class="dm-pill"
                       :class="block.theme === 'dark' ? 'dm-pill--dark-glass' : 'dm-pill--outline'"
+                      @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(block.secondary_url, '/posts').href)"
+                      @focus="prefetchRouteHref(resolveAuthAwareUrl(block.secondary_url, '/posts').href)"
                     >
                       {{ block.secondary_label }}
                     </RouterLink>
@@ -1862,6 +1335,7 @@ onBeforeUnmount(() => {
                   :src="resolveImg(`cb-${idx}`, block.image_url)"
                   :alt="block.title || brandName"
                   loading="lazy"
+                  decoding="async"
                   @error="onImgError(`cb-${idx}`)"
                 />
               </div>
@@ -1893,6 +1367,8 @@ onBeforeUnmount(() => {
                 v-else-if="resolveAuthAwareUrl(homeConfig.footer.cta_button_url, '/login').kind === 'route'"
                 :to="resolveAuthAwareUrl(homeConfig.footer.cta_button_url, '/login').href"
                 class="dm-pill dm-pill--ink dm-pill--sm"
+                @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(homeConfig.footer.cta_button_url, '/login').href)"
+                @focus="prefetchRouteHref(resolveAuthAwareUrl(homeConfig.footer.cta_button_url, '/login').href)"
               >
                 <span>{{ isLoggedIn && (!homeConfig.footer.cta_button_url || homeConfig.footer.cta_button_url.startsWith('/login')) ? '回到聊天' : homeConfig.footer.cta_button_label }}</span>
                 <Icon name="chevron" :size="14" class="dm-arrow-shift" />
@@ -1942,6 +1418,8 @@ onBeforeUnmount(() => {
                     v-else-if="resolveLink(lnk.url).kind === 'route'"
                     :to="resolveAuthAwareUrl(lnk.url, '/login').href"
                     class="dm-footer__link"
+                    @pointerenter="prefetchRouteHref(resolveAuthAwareUrl(lnk.url, '/login').href)"
+                    @focus="prefetchRouteHref(resolveAuthAwareUrl(lnk.url, '/login').href)"
                   >
                     <span v-if="lnk.icon" class="dm-footer__icon" aria-hidden="true">
                       <Icon :name="safeIconName(lnk.icon)" :size="13" />
@@ -1987,6 +1465,8 @@ onBeforeUnmount(() => {
               <RouterLink
                 v-else-if="resolveLink(lnk.url).kind === 'route'"
                 :to="resolveLink(lnk.url).href"
+                @pointerenter="prefetchRouteHref(resolveLink(lnk.url).href)"
+                @focus="prefetchRouteHref(resolveLink(lnk.url).href)"
               >
                 {{ lnk.label }}
               </RouterLink>
@@ -2023,6 +1503,7 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   background: var(--dm-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -2051,138 +1532,6 @@ onBeforeUnmount(() => {
   padding-right: 72px;
 }
 
-/* ===== 顶栏：5 层渐进渐变模糊（Progressive Gradient Blur），无硬底边线 ===== */
-.dm-header {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  height: 64px;
-  border-bottom: 0;
-}
-
-.dm-header__blur {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 80px;
-  z-index: 0;
-  pointer-events: none;
-}
-
-.dm-header__blur::after {
-  content: '';
-  position: absolute;
-  top: -16px;
-  left: 0;
-  right: 0;
-  bottom: -10px;
-  pointer-events: none;
-  filter: blur(12px);
-  background: linear-gradient(
-    to bottom,
-    rgba(var(--dm-canvas-rgb), 1) 0%,
-    rgba(var(--dm-canvas-rgb), 0.85) 20%,
-    rgba(var(--dm-canvas-rgb), 0.55) 45%,
-    rgba(var(--dm-canvas-rgb), 0.3) 70%,
-    rgba(var(--dm-canvas-rgb), 0) 100%
-  );
-  transition: opacity 0.22s ease;
-}
-
-.dm-header__blur-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: transparent;
-  -webkit-backdrop-filter: blur(var(--hb-blur));
-  backdrop-filter: blur(var(--hb-blur));
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: 100% 100%;
-  mask-repeat: no-repeat;
-  mask-size: 100% 100%;
-  transition: opacity 0.22s ease;
-}
-
-.dm-header__blur-layer--1 {
-  --hb-blur: 4px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, #000 60%, #000 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, #000 60%, #000 80%, transparent 100%);
-}
-.dm-header__blur-layer--2 {
-  --hb-blur: 6px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 20%, #000 40%, #000 60%, transparent 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 20%, #000 40%, #000 60%, transparent 80%, transparent 100%);
-}
-.dm-header__blur-layer--3 {
-  --hb-blur: 10px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 40%, transparent 60%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 40%, transparent 60%, transparent 100%);
-}
-.dm-header__blur-layer--4 {
-  --hb-blur: 18px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 40%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 40%, transparent 100%);
-}
-.dm-header__blur-layer--5 {
-  --hb-blur: 34px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 20%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 20%, transparent 100%);
-}
-
-.dm-header--transparent:not(.is-scrolled):not(.is-open) .dm-header__blur::after,
-.dm-header--transparent:not(.is-scrolled):not(.is-open) .dm-header__blur-layer {
-  opacity: 0;
-}
-
-.dm-header--no-blur.is-scrolled,
-.dm-header--no-blur.is-open,
-.dm-header--no-blur:not(.dm-header--transparent) {
-  background: rgba(var(--dm-canvas-rgb), 0.94);
-  border-bottom: 1px solid rgba(20, 20, 19, 0.08);
-}
-
-.dm-header__inner {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  max-width: 1440px;
-  height: 64px;
-  margin: 0 auto;
-  padding: 0 72px;
-}
-
-.dm-header__left {
-  display: flex;
-  align-items: center;
-  gap: 36px;
-  min-width: 0;
-}
-
-.dm-menu-btn {
-  display: none;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.42);
-  border: 1px solid rgba(20, 20, 19, 0.1);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  color: var(--color-ink);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.dm-menu-btn:hover {
-  background: rgba(255, 255, 255, 0.78);
-  border-color: rgba(20, 20, 19, 0.2);
-}
-
 .dm-brand {
   display: inline-flex;
   align-items: center;
@@ -2203,91 +1552,8 @@ onBeforeUnmount(() => {
   font-size: 16px;
 }
 
-.dm-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.dm-nav__item {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 9999px;
-  color: var(--color-ink);
-  font-size: 14px;
-  font-weight: 400;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.dm-nav__item:hover {
-  background: rgba(var(--dm-canvas-rgb), 0.78);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.1);
-}
-
-.dm-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-/* 移动端毛玻璃抽屉 */
-.dm-drawer {
-  position: absolute;
-  top: 64px;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  padding: 16px 20px 24px;
-  background: rgba(var(--dm-canvas-rgb), 0.95);
-  -webkit-backdrop-filter: blur(22px);
-  backdrop-filter: blur(22px);
-  border-bottom: 1px solid rgba(20, 20, 19, 0.08);
-  box-shadow: 0 18px 40px rgba(20, 20, 19, 0.08);
-}
-
-.dm-drawer__nav {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 16px;
-}
-
-.dm-drawer__link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 12px 14px;
-  border-radius: 14px;
-  color: var(--color-ink);
-  font-size: 15.5px;
-  font-weight: 500;
-  text-align: left;
-  transition: background-color 0.18s ease;
-}
-
-.dm-drawer__link:hover {
-  background: rgba(20, 20, 19, 0.05);
-}
-
-.dm-drawer__actions {
-  display: grid;
-  gap: 10px;
-}
-
-.dm-drawer-enter-active,
-.dm-drawer-leave-active {
-  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.dm-drawer-enter-from,
-.dm-drawer-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
+.dm-main--offset {
+  padding-top: 64px;
 }
 
 /* ===== DeepMind 胶囊按钮系统 ===== */
@@ -2305,14 +1571,14 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   text-decoration: none;
   transition:
-    background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     color 0.2s ease,
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .dm-pill:active {
-  transform: scale(0.982);
+  transform: scale3d(0.975, 0.975, 1);
 }
 
 .dm-pill--sm {
@@ -2406,7 +1672,7 @@ onBeforeUnmount(() => {
 }
 
 .dm-arrow-shift {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .dm-icon-flip {
@@ -2423,10 +1689,6 @@ onBeforeUnmount(() => {
   padding-top: 64px;
 }
 
-.dm-hero--first {
-  margin-top: -64px;
-}
-
 .dm-hero--compact {
   min-height: 74vh;
 }
@@ -2437,6 +1699,8 @@ onBeforeUnmount(() => {
   pointer-events: none;
   z-index: 0;
   overflow: hidden;
+  transform: translate3d(0, var(--dm-hero-parallax, 0px), 0);
+  will-change: transform;
   background:
     radial-gradient(120% 90% at 50% 42%, rgba(var(--dm-canvas-rgb), 0.72) 0%, rgba(var(--dm-canvas-rgb), 0.18) 65%, transparent 100%),
     linear-gradient(
@@ -2570,6 +1834,7 @@ onBeforeUnmount(() => {
 
 .dm-hero__title-line {
   display: block;
+  animation: dm-hero-line-in 0.72s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--line-i, 0) * 90ms) both;
 }
 
 .dm-hero__subtitle {
@@ -2578,6 +1843,7 @@ onBeforeUnmount(() => {
   font-size: clamp(15.5px, 1.3vw, 18.5px);
   line-height: 1.6;
   color: var(--color-text-secondary);
+  animation: dm-hero-rise-in 0.7s cubic-bezier(0.34, 1.35, 0.64, 1) 180ms both;
 }
 
 .dm-hero__bottom {
@@ -2590,6 +1856,29 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 12px;
+  animation: dm-hero-rise-in 0.72s cubic-bezier(0.34, 1.45, 0.64, 1) 280ms both;
+}
+
+@keyframes dm-hero-line-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dm-hero-rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 .dm-hero--has-image .dm-hero__title {
@@ -2614,6 +1903,8 @@ onBeforeUnmount(() => {
 .dm-section {
   padding-top: 72px;
   padding-bottom: 24px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
 }
 
 .dm-section--divided {
@@ -2696,11 +1987,22 @@ onBeforeUnmount(() => {
   overflow: hidden;
   scroll-snap-align: start;
   color: #faf9f5;
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-i, 0) * 65ms),
+    transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dm-reveal.is-in .dm-scard {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
 
 .dm-scard:hover {
-  transform: translateY(-3px);
+  transform: translate3d(0, -4px, 0);
+  box-shadow: 0 14px 32px rgba(20, 20, 19, 0.14);
 }
 
 .dm-scard--dark {
@@ -2738,6 +2040,11 @@ onBeforeUnmount(() => {
   height: 100%;
   object-fit: cover;
   z-index: 0;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dm-scard:hover .dm-scard__bg {
+  transform: scale3d(1.035, 1.035, 1);
 }
 
 .dm-scard__scrim {
@@ -2901,6 +2208,10 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
 }
 
+.dm-news-meta__views {
+  color: var(--color-muted);
+}
+
 .dm-news-meta__more {
   display: inline-flex;
   align-items: center;
@@ -2913,7 +2224,7 @@ onBeforeUnmount(() => {
 .dm-news-row__link:hover .dm-arrow-shift,
 .dm-cap-link:hover .dm-arrow-shift,
 .dm-pill:hover .dm-arrow-shift {
-  transform: translateX(4px);
+  transform: translate3d(4px, 0, 0);
 }
 
 .dm-news-lead__cover {
@@ -2933,7 +2244,7 @@ onBeforeUnmount(() => {
 }
 
 .dm-news-lead:hover .dm-news-lead__cover img {
-  transform: scale(1.025);
+  transform: scale3d(1.025, 1.025, 1);
 }
 
 .dm-cover-art {
@@ -2992,6 +2303,23 @@ onBeforeUnmount(() => {
 .dm-news-row {
   border-top: 1px solid rgba(20, 20, 19, 0.07);
   padding: 32px 0;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+}
+
+.dm-reveal.is-in .dm-news-row {
+  animation: dm-news-row-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--row-i, 0) * 55ms) both;
+}
+
+@keyframes dm-news-row-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .dm-news-row:first-child {
@@ -3122,6 +2450,16 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   scroll-snap-align: start;
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  transition:
+    opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-i, 0) * 60ms),
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-i, 0) * 60ms);
+}
+
+.dm-reveal.is-in .dm-cap-col {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
 
 .dm-cap-icon-wrap {
@@ -3141,6 +2479,12 @@ onBeforeUnmount(() => {
   background: rgba(var(--dm-accent-rgb), 0.06);
   border: 1px solid rgba(var(--dm-accent-rgb), 0.15);
   color: var(--dm-accent);
+  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.22s ease;
+}
+
+.dm-cap-col:hover .dm-cap-icon {
+  transform: translate3d(0, -3px, 0) scale(1.04);
+  background: rgba(var(--dm-accent-rgb), 0.11);
 }
 
 .dm-cap-badge {
@@ -3306,6 +2650,24 @@ onBeforeUnmount(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.dm-stage-enter-active {
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dm-stage-leave-active {
+  transition: opacity 0.16s cubic-bezier(0.4, 0, 1, 1), transform 0.16s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.dm-stage-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.99);
+}
+
+.dm-stage-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scale(0.995);
 }
 
 /* 舞台 1：实时对话演示 */
@@ -3944,9 +3306,6 @@ onBeforeUnmount(() => {
 
 /* ===== 响应式：平板与手机（390px 严格零横向溢出） ===== */
 @media (max-width: 1080px) {
-  .dm-header__inner {
-    padding: 0 40px;
-  }
   .dm-wrap {
     padding-left: 40px;
     padding-right: 40px;
@@ -3979,18 +3338,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .dm-header__inner {
-    padding: 0 20px;
-  }
-  .dm-header__left {
-    gap: 10px;
-  }
-  .dm-menu-btn {
-    display: inline-flex;
-  }
-  .dm-nav {
-    display: none;
-  }
   .dm-wrap {
     padding-left: 20px;
     padding-right: 20px;
@@ -4018,9 +3365,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
-  .dm-actions .dm-pill--glass {
-    display: none;
-  }
   .dm-hero__inner {
     padding: 40px 20px 36px;
   }
@@ -4102,20 +3446,44 @@ onBeforeUnmount(() => {
   .dm-site {
     scroll-behavior: auto;
   }
+  .dm-hero__backdrop {
+    transform: none;
+  }
+  .dm-hero__title-line,
+  .dm-hero__subtitle,
+  .dm-hero__actions,
   .dm-hero__cloud,
   .dm-hero__stardust,
+  .dm-reveal.is-in .dm-news-row,
   .dm-skel {
     animation: none;
   }
-  .dm-reveal {
+  .dm-reveal,
+  .dm-scard,
+  .dm-news-row,
+  .dm-cap-col {
     opacity: 1;
     transform: none;
     transition: none;
   }
-  .dm-scard,
+  .dm-scard:hover,
+  .dm-scard:hover .dm-scard__bg,
+  .dm-news-lead:hover .dm-news-lead__cover img,
+  .dm-cap-col:hover .dm-cap-icon,
+  .dm-news-lead:hover .dm-arrow-shift,
+  .dm-news-row__link:hover .dm-arrow-shift,
+  .dm-cap-link:hover .dm-arrow-shift,
+  .dm-pill:hover .dm-arrow-shift,
+  .dm-pill:active {
+    transform: none;
+  }
+  .dm-scard__bg,
+  .dm-cap-icon,
   .dm-news-lead__cover img,
   .dm-pill,
-  .dm-arrow-shift {
+  .dm-arrow-shift,
+  .dm-stage-enter-active,
+  .dm-stage-leave-active {
     transition: none;
   }
 }
