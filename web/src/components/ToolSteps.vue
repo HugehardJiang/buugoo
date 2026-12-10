@@ -1,13 +1,34 @@
 <script setup lang="ts">
-// 一轮回复中的工具调用过程：联网搜索、读取网页、运行代码。多步全部完成后可自动收叠成堆叠图标胶囊。
-import { computed, ref } from 'vue'
+// 一轮回复中的工具调用过程：联网搜索、读取网页、运行代码。多步全部完成后收叠为堆叠图标胶囊；展开任意步骤时带游走高亮背景框。
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { ToolEvent } from '../api'
 import Icon from '../Icon.vue'
 import Collapse from './Collapse.vue'
 
 const props = defineProps<{ steps: ToolEvent[] }>()
 const open = ref<Set<string>>(new Set())
+const focusedId = ref<string>('')
 const groupOpen = ref(false)
+
+const stepsEl = ref<HTMLElement | null>(null)
+const stepEls = new Map<string, HTMLElement>()
+const roving = ref({ y: 0, h: 0, visible: false, ready: false })
+const rovingStyle = computed(() => ({
+  transform: `translate3d(0, ${roving.value.y}px, 0)`,
+  height: `${roving.value.h}px`,
+  opacity: roving.value.visible ? 1 : 0,
+}))
+
+function setStepEl(id: string, el: unknown) {
+  if (el instanceof HTMLElement) {
+    stepEls.set(id, el)
+    rovingRo?.observe(el)
+  } else {
+    const prev = stepEls.get(id)
+    if (prev) rovingRo?.unobserve(prev)
+    stepEls.delete(id)
+  }
+}
 
 const allSettledGroup = computed(
   () => props.steps.length > 1 && props.steps.every((s) => s.status === 'done'),
@@ -15,10 +36,61 @@ const allSettledGroup = computed(
 
 function toggle(id: string) {
   const s = new Set(open.value)
-  if (s.has(id)) s.delete(id)
-  else s.add(id)
+  if (s.has(id)) {
+    s.delete(id)
+    if (focusedId.value === id) {
+      focusedId.value = [...s].pop() ?? ''
+    }
+  } else {
+    s.add(id)
+    focusedId.value = id
+  }
   open.value = s
 }
+
+let rovingRaf = 0
+let rovingRo: ResizeObserver | null =
+  typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => scheduleRoving()) : null
+
+async function measureRoving() {
+  await nextTick()
+  const list = stepsEl.value
+  const activeId = focusedId.value || [...open.value].pop() || ''
+  const target = activeId ? stepEls.get(activeId) : undefined
+  if (!list || !target || !open.value.has(activeId) || target.offsetHeight <= 0) {
+    roving.value = { ...roving.value, visible: false, ready: false }
+    return
+  }
+  const hadVisible = roving.value.visible
+  roving.value = {
+    y: target.offsetTop,
+    h: target.offsetHeight,
+    visible: true,
+    ready: roving.value.ready && hadVisible,
+  }
+  if (!roving.value.ready) {
+    requestAnimationFrame(() => {
+      if (roving.value.visible) {
+        roving.value = { ...roving.value, ready: true }
+      }
+    })
+  }
+}
+
+function scheduleRoving() {
+  cancelAnimationFrame(rovingRaf)
+  rovingRaf = requestAnimationFrame(() => {
+    void measureRoving()
+  })
+}
+
+watch([open, focusedId, groupOpen, () => props.steps.length], scheduleRoving, { flush: 'post' })
+
+onBeforeUnmount(() => {
+  cancelAnimationFrame(rovingRaf)
+  rovingRo?.disconnect()
+  stepEls.clear()
+})
 
 function icon(name: string) {
   if (name === 'web_search') return 'search' as const
@@ -57,8 +129,15 @@ function inlineInput(ev: ToolEvent) {
       <Icon name="chevron" :size="13" class="chev" :class="{ 'is-open': groupOpen }" />
     </button>
     <Collapse :open="groupOpen">
-      <ol class="steps steps--nested">
-        <li v-for="ev in steps" :key="ev.id" class="step" :class="`is-${ev.status}`">
+      <ol ref="stepsEl" class="steps steps--nested">
+        <li class="steps__roving" :class="{ 'is-ready': roving.ready }" :style="rovingStyle" aria-hidden="true" />
+        <li
+          v-for="ev in steps"
+          :key="ev.id"
+          :ref="(el) => setStepEl(ev.id, el)"
+          class="step"
+          :class="[`is-${ev.status}`, { 'is-expanded': open.has(ev.id), 'is-focused': focusedId === ev.id }]"
+        >
           <button type="button" class="step__head" :aria-expanded="open.has(ev.id)" @click="toggle(ev.id)">
             <span class="step__icon"><Icon :name="icon(ev.name)" :size="15" /></span>
             <span class="step__label">{{ ev.label }}</span>
@@ -77,8 +156,15 @@ function inlineInput(ev: ToolEvent) {
       </ol>
     </Collapse>
   </div>
-  <ol v-else class="steps">
-    <li v-for="ev in steps" :key="ev.id" class="step" :class="`is-${ev.status}`">
+  <ol v-else ref="stepsEl" class="steps">
+    <li class="steps__roving" :class="{ 'is-ready': roving.ready }" :style="rovingStyle" aria-hidden="true" />
+    <li
+      v-for="ev in steps"
+      :key="ev.id"
+      :ref="(el) => setStepEl(ev.id, el)"
+      class="step"
+      :class="[`is-${ev.status}`, { 'is-expanded': open.has(ev.id), 'is-focused': focusedId === ev.id }]"
+    >
       <button type="button" class="step__head" :aria-expanded="open.has(ev.id)" @click="toggle(ev.id)">
         <span class="step__icon"><Icon :name="icon(ev.name)" :size="15" /></span>
         <span class="step__label">{{ ev.label }}</span>
@@ -154,6 +240,7 @@ function inlineInput(ev: ToolEvent) {
   margin-left: 0;
 }
 .steps {
+  position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-width: min(680px, 100%); min-width: 0;
   margin: 0 0 12px; padding: 6px; list-style: none;
   border: 0; border-radius: 20px; background: var(--md-surface-container-low);
@@ -161,7 +248,22 @@ function inlineInput(ev: ToolEvent) {
 .steps--nested {
   margin: 8px 0 0;
 }
-.step { min-width: 0; animation: step-in 260ms var(--md-ease) both; }
+.steps__roving {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  right: 6px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: var(--shadow-crisp, 0 1px 2px rgba(20, 20, 19, .05), 0 0 0 1px rgba(20, 20, 19, .06));
+}
+.steps__roving.is-ready {
+  transition: transform 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), height 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), opacity 180ms ease;
+}
+.step { position: relative; z-index: 1; min-width: 0; border-radius: 14px; animation: step-in 260ms var(--md-ease) both; transition: background-color 200ms ease; }
+.step.is-expanded:not(.is-focused) { background: rgba(255, 255, 255, 0.42); }
 .step__head {
   display: flex; width: 100%; align-items: center; gap: 9px; min-height: 38px; padding: 6px 12px 6px 8px;
   border-radius: 14px; color: var(--color-text-secondary); font-size: 13px; text-align: left;
@@ -206,6 +308,6 @@ function inlineInput(ev: ToolEvent) {
 }
 @media (prefers-reduced-motion: reduce) {
   .step, .is-running .step__icon { animation: none; }
-  .step__head, .step__icon, .chev, .steps-summary { transition: none; }
+  .step__head, .step__icon, .chev, .steps-summary, .steps__roving { transition: none; }
 }
 </style>

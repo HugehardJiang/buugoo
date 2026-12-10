@@ -62,20 +62,28 @@ async function copy(text: string, what = '已复制', markKey = '') {
 const creating = ref(false)
 const newName = ref('')
 const busy = ref(false)
-const created = ref('')
+const createdKey = ref<{ id: number; key: string } | null>(null)
 const removing = ref<APIKeyInfo | null>(null)
+
+const displayKeys = computed(() => {
+  const rk = createdKey.value
+  if (!rk) return keys.value
+  const head = keys.value.find((k) => k.id === rk.id)
+  if (!head) return keys.value
+  return [head, ...keys.value.filter((k) => k.id !== rk.id)]
+})
 
 async function create() {
   if (busy.value) return
   busy.value = true
   try {
     const r = await api.createAPIKey(newName.value)
-    created.value = r.key
+    createdKey.value = { id: r.info.id, key: r.key }
     creating.value = false
     newName.value = ''
     await load()
   } catch (e) {
-    toast(e instanceof ApiError ? e.message : '创建失败')
+    toast(e instanceof ApiError ? e.message : '创建失败', { tone: 'danger' })
   } finally {
     busy.value = false
   }
@@ -175,32 +183,62 @@ export ANTHROPIC_API_KEY=你的 API Key`,
         <h3>API Key</h3>
         <button class="btn btn-sm btn-primary" :disabled="session.impersonated" @click="creating = true"><Icon name="plus" :size="14" /> 新建</button>
       </div>
-      <Collapse :open="!!created">
-        <div class="reveal" role="status">
-          <div class="reveal__head">
-            <span class="reveal__badge">新密钥只显示这一次</span>
-            <button type="button" class="btn btn-sm btn-ghost" @click="created = ''">完成</button>
-          </div>
-          <div class="created">
-            <code>{{ created }}</code>
-            <button type="button" class="btn btn-sm btn-primary" @click="copy(created, 'API Key 已复制', 'created-key')">
-              <Transition name="morph" mode="out-in">
-                <span v-if="copiedKey === 'created-key'" key="ok">已复制</span>
-                <span v-else key="cp">复制</span>
-              </Transition>
+      <p v-if="!displayKeys.length" class="caption">还没有 API Key。</p>
+      <TransitionGroup tag="div" name="list" class="keys">
+        <div
+          v-for="k in displayKeys"
+          :key="k.id"
+          class="key"
+          :class="{ 'is-revealed': createdKey?.id === k.id }"
+        >
+          <div class="key__row">
+            <div class="key__text">
+              <p class="key__name">
+                <span>{{ k.name || '未命名' }}</span>
+                <Transition name="morph" mode="out-in">
+                  <span v-if="createdKey?.id === k.id" key="new" class="reveal__badge">新密钥只显示这一次</span>
+                  <code v-else key="hint">{{ k.hint }}</code>
+                </Transition>
+              </p>
+              <p class="caption">创建于 {{ new Date(k.created_at).toLocaleDateString() }} · 最近使用：{{ when(k.last_used_at) }}</p>
+            </div>
+            <button
+              v-if="createdKey?.id === k.id"
+              type="button"
+              class="btn btn-sm btn-ghost"
+              @click="createdKey = null"
+            >
+              完成
+            </button>
+            <button
+              v-else
+              class="btn btn-sm btn-ghost key__del"
+              :disabled="session.impersonated"
+              @click="removing = k"
+            >
+              删除
             </button>
           </div>
-          <p class="caption warn">请妥善保存，关闭后将不再显示完整密钥；若泄露可随时删掉重开。</p>
+          <Collapse :open="createdKey?.id === k.id">
+            <div class="reveal" role="status">
+              <div class="created">
+                <code>{{ createdKey?.key }}</code>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  @click="createdKey && copy(createdKey.key, 'API Key 已复制', 'created-key')"
+                >
+                  <Transition name="morph" mode="out-in">
+                    <span v-if="copiedKey === 'created-key'" key="ok">已复制</span>
+                    <span v-else key="cp">复制</span>
+                  </Transition>
+                </button>
+              </div>
+              <p class="caption warn">请妥善保存，点「完成」收起后将不再显示完整密钥；若泄露可随时删掉重开。</p>
+            </div>
+          </Collapse>
         </div>
-      </Collapse>
-      <p v-if="!keys.length && !created" class="caption">还没有 API Key。</p>
-      <div v-for="k in keys" :key="k.id" class="key">
-        <div class="key__text">
-          <p class="key__name">{{ k.name || '未命名' }} <code>{{ k.hint }}</code></p>
-          <p class="caption">创建于 {{ new Date(k.created_at).toLocaleDateString() }} · 最近使用：{{ when(k.last_used_at) }}</p>
-        </div>
-        <button class="btn btn-sm btn-ghost key__del" :disabled="session.impersonated" @click="removing = k">删除</button>
-      </div>
+      </TransitionGroup>
 
       <h3>能用的模型</h3>
       <p class="caption">请求里的 <code>model</code> 填左边的名字；也可以用 <code>GET /v1/models</code> 查。</p>
@@ -277,23 +315,29 @@ h3 { margin: 24px 0 10px; font-size: 15px; font-weight: 500; letter-spacing: -.0
 .kv__v { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .sub-head { display: flex; align-items: center; justify-content: space-between; margin-top: 26px; margin-bottom: 6px; }
 .sub-head h3 { margin: 0; }
+.keys { display: grid; gap: 2px; }
 .key {
-  display: flex; align-items: center; gap: 10px; padding: 12px 10px; margin: 0 -10px; border-radius: 14px;
+  display: grid; gap: 0; padding: 12px 12px; margin: 0 -12px; border-radius: 16px;
   border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .08));
-  transition: background-color 160ms ease;
+  transition: background-color 240ms var(--ease-spring), border-color 200ms ease, box-shadow 240ms var(--ease-spring), padding 260ms var(--ease-spring);
 }
-.key:hover { background: var(--md-state-hover); }
-.key:first-of-type { border-top: 0; }
+.key__row { display: flex; align-items: center; gap: 10px; }
+.key:hover:not(.is-revealed) { background: var(--md-state-hover); }
+.key:first-child { border-top: 0; }
+.key.is-revealed {
+  margin: 4px -12px 10px; padding: 14px 16px; border-top-color: transparent;
+  background: var(--md-primary-container); box-shadow: var(--md-elev-1);
+}
+.key.is-revealed + .key { border-top-color: transparent; }
 @media (hover: hover) {
   .key__del { opacity: 0; transition: opacity 160ms ease; }
   .key:hover .key__del, .key:focus-within .key__del { opacity: 1; }
 }
-.reveal {
-  margin: 10px 0 14px; padding: 14px 16px; border-radius: 20px;
-  background: var(--md-primary-container); box-shadow: var(--md-elev-1);
+.reveal { padding-top: 12px; }
+.reveal__badge {
+  display: inline-flex; align-items: center; margin-left: 8px; padding: 1px 8px; border-radius: 9999px;
+  background: rgba(255, 255, 255, .62); font-size: 11.5px; font-weight: 600; color: var(--md-on-primary-container);
 }
-.reveal__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-.reveal__badge { font-size: 12.5px; font-weight: 600; color: var(--md-on-primary-container); }
 .icon-btn.is-copied { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .code.is-flash pre { animation: api-code-flash 500ms var(--ease-spring); }
 @keyframes api-code-flash { 0% { background: var(--md-primary-container); } 100% { background: var(--md-surface-container-low); } }

@@ -80,14 +80,17 @@ function bindMarkdownInteractions() {
           setTimeout(() => {
             wrap.classList.remove('is-copy-flash')
             copyFlashTimers.delete(wrap)
-          }, 540),
+          }, 640),
         )
       }
-      btn.textContent = '已复制'
+      const labelEl = btn.querySelector('.md-code__copy-label')
+      if (labelEl) labelEl.textContent = '已复制'
+      else btn.textContent = '已复制'
       btn.classList.add('is-copied')
       btn.setAttribute('aria-label', '已复制代码')
       const timer = setTimeout(() => {
-        btn.textContent = '复制'
+        if (labelEl) labelEl.textContent = '复制'
+        else btn.textContent = '复制'
         btn.classList.remove('is-copied')
         btn.setAttribute('aria-label', '复制代码')
         copyResetTimers.delete(btn)
@@ -139,7 +142,7 @@ md.renderer.rules.fence = (tokens, idx) => {
   const expandBar = collapsible
     ? `<button type="button" class="md-code__expand-bar" data-code-toggle="bar" aria-expanded="false" aria-label="展开全部 ${lineCount} 行代码"><span class="md-code__expand-label">展开全部代码（共 ${lineCount} 行）</span><span class="md-code__chevron" aria-hidden="true"></span></button>`
     : ''
-  return `<div class="${cardCls}" data-lang="${safeLang}" data-lines="${lineCount}"><div class="md-code__head"><div class="md-code__meta"><span class="md-code__lang">${safeLabel}</span>${linesBadge}</div><div class="md-code__actions">${toggleBtn}<button type="button" class="md-code__copy" data-code-copy aria-label="复制代码">复制</button></div></div><div class="md-code__body"><pre class="md-code__pre"><code class="hljs language-${safeLang}">${html}</code></pre>${fadeMask}</div>${expandBar}</div>\n`
+  return `<div class="${cardCls}" data-lang="${safeLang}" data-lines="${lineCount}"><div class="md-code__head"><div class="md-code__meta"><span class="md-code__lang">${safeLabel}</span>${linesBadge}</div><div class="md-code__actions">${toggleBtn}<button type="button" class="md-code__copy" data-code-copy aria-label="复制代码"><span class="md-code__copy-ico" aria-hidden="true"><svg class="ico-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="md-code__copy-label">复制</span></button></div></div><div class="md-code__body"><pre class="md-code__pre"><code class="hljs language-${safeLang}">${html}</code></pre>${fadeMask}</div>${expandBar}</div>\n`
 }
 
 // renderMarkdown 渲染 Markdown，支持公式与代码高亮的按需懒加载重渲，并经过 DOMPurify 清理。
@@ -149,7 +152,28 @@ export function renderMarkdown(src: string): string {
   void codeHighlightReady.value
   bindMarkdownInteractions()
   return DOMPurify.sanitize(md.render(wrapBareLatex(src)), {
-    ADD_ATTR: ['data-code-copy', 'data-code-toggle', 'data-lang', 'data-lines', 'aria-label', 'aria-expanded', 'aria-hidden'],
+    ADD_TAGS: ['svg', 'path', 'rect'],
+    ADD_ATTR: [
+      'data-code-copy',
+      'data-code-toggle',
+      'data-lang',
+      'data-lines',
+      'aria-label',
+      'aria-expanded',
+      'aria-hidden',
+      'viewBox',
+      'fill',
+      'stroke',
+      'stroke-width',
+      'stroke-linecap',
+      'stroke-linejoin',
+      'x',
+      'y',
+      'width',
+      'height',
+      'rx',
+      'd',
+    ],
   })
 }
 

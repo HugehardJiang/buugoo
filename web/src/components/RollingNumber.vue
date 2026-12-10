@@ -1,74 +1,51 @@
 <script setup lang="ts">
-// 零依赖滚动数字展示组件：等宽数字配合纵向弹性滑轨，让计数与字数切换像精密机械滚轮般顺滑。
+// 零手工维护的丝滑按位滚动数字组件：基于 @number-flow/vue，自动处理进退位宽度补间与方向感知滚动。
+import NumberFlow, { type Format } from '@number-flow/vue'
 import { computed } from 'vue'
 
 const props = defineProps<{
   value: number | string
+  format?: Format
+  prefix?: string
+  suffix?: string
 }>()
 
-const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+const transformTiming: EffectTiming = { duration: 400, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+const spinTiming: EffectTiming = { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+const opacityTiming: EffectTiming = { duration: 200, easing: 'ease-out' }
 
-const parts = computed(() => {
-  const str = String(props.value ?? '')
-  return Array.from(str).map((ch, idx, arr) => {
-    const code = ch.charCodeAt(0)
-    const isDigit = code >= 48 && code <= 57
-    // 以右对齐位权生成 key，保证位数增加/减少时已有个位/十位平滑滚动而非整体重置。
-    const revIdx = arr.length - 1 - idx
-    return {
-      key: isDigit ? `d-${revIdx}` : `s-${revIdx}-${ch}`,
-      ch,
-      digit: isDigit ? code - 48 : -1,
-    }
-  })
+const numericValue = computed(() => {
+  if (typeof props.value === 'number') {
+    return Number.isFinite(props.value) ? props.value : null
+  }
+  const trimmed = String(props.value ?? '').trim()
+  if (!trimmed || !/^-?\d+(\.\d+)?$/.test(trimmed)) return null
+  const parsed = Number(trimmed)
+  return Number.isFinite(parsed) ? parsed : null
 })
 </script>
 
 <template>
-  <span class="rn" :aria-label="String(value)">
-    <template v-for="p in parts" :key="p.key">
-      <span v-if="p.digit >= 0" class="rn__col" aria-hidden="true">
-        <span class="rn__track" :style="{ transform: `translate3d(0, -${p.digit * 10}%, 0)` }">
-          <span v-for="d in DIGITS" :key="d" class="rn__digit">{{ d }}</span>
-        </span>
-      </span>
-      <span v-else class="rn__char" aria-hidden="true">{{ p.ch }}</span>
-    </template>
-  </span>
+  <NumberFlow
+    v-if="numericValue !== null"
+    class="rn-flow"
+    :value="numericValue"
+    :format="format"
+    :prefix="prefix"
+    :suffix="suffix"
+    :transform-timing="transformTiming"
+    :spin-timing="spinTiming"
+    :opacity-timing="opacityTiming"
+    :respect-motion-preference="true"
+  />
+  <span v-else class="rn-fallback">{{ prefix }}{{ value }}{{ suffix }}</span>
 </template>
 
 <style scoped>
-.rn {
-  display: inline-flex;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15em;
-  vertical-align: -0.15em;
-}
-.rn__col {
+.rn-flow,
+.rn-fallback {
   display: inline-block;
-  height: 1.15em;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%);
-}
-.rn__track {
-  display: flex;
-  flex-direction: column;
-  transition: transform 380ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1));
-  will-change: transform;
-}
-.rn__digit,
-.rn__char {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 1.15em;
-  line-height: 1.15em;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rn__track {
-    transition: none;
-  }
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
 }
 </style>

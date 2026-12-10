@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import { api } from './api'
@@ -125,6 +125,74 @@ async function toggleSearch() {
 
 const userName = computed(() => session.user?.display_name || session.user?.username || '')
 const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.user ? `@${session.user.username}` : ''))
+
+// 侧栏主导航游走指示器：跨路由切换时沿着主导航条平滑滑动，折叠侧栏时同步贴合缩略胶囊。
+const sideNavEl = ref<HTMLElement | null>(null)
+const navIndicator = ref({ x: 0, y: 0, w: 0, h: 0, visible: false, hasMeasured: false, ready: false })
+const navIndicatorStyle = computed(() => ({
+  transform: `translate3d(${navIndicator.value.x}px, ${navIndicator.value.y}px, 0)`,
+  width: `${navIndicator.value.w}px`,
+  height: `${navIndicator.value.h}px`,
+  opacity: navIndicator.value.visible ? 1 : 0,
+}))
+
+let navRaf = 0
+let sideNavRo: ResizeObserver | null = null
+
+async function measureNavIndicator() {
+  await nextTick()
+  const nav = sideNavEl.value
+  const active = nav?.querySelector<HTMLElement>('.side__item.is-active')
+  if (!nav || !active || nav.offsetWidth <= 0 || active.offsetWidth <= 0) {
+    navIndicator.value = { ...navIndicator.value, visible: false, ready: false }
+    return
+  }
+  const hadVisible = navIndicator.value.visible
+  navIndicator.value = {
+    x: active.offsetLeft,
+    y: active.offsetTop,
+    w: active.offsetWidth,
+    h: active.offsetHeight,
+    visible: true,
+    hasMeasured: true,
+    ready: navIndicator.value.ready && hadVisible,
+  }
+  if (!navIndicator.value.ready) {
+    requestAnimationFrame(() => {
+      if (navIndicator.value.visible) {
+        navIndicator.value = { ...navIndicator.value, ready: true }
+      }
+    })
+  }
+}
+
+function scheduleNavIndicator() {
+  cancelAnimationFrame(navRaf)
+  navRaf = requestAnimationFrame(() => {
+    void measureNavIndicator()
+  })
+}
+
+watch([() => route.name, collapsed, wideScreen, inWorkspace, () => sideItems.value.length], scheduleNavIndicator, {
+  flush: 'post',
+  immediate: true,
+})
+
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined') {
+    sideNavRo = new ResizeObserver(scheduleNavIndicator)
+    if (sideNavEl.value) sideNavRo.observe(sideNavEl.value)
+  }
+})
+watch(sideNavEl, (el, prev) => {
+  if (prev) sideNavRo?.unobserve(prev)
+  if (el) sideNavRo?.observe(el)
+  scheduleNavIndicator()
+})
+onBeforeUnmount(() => {
+  cancelAnimationFrame(navRaf)
+  sideNavRo?.disconnect()
+})
 </script>
 
 <template>
@@ -185,7 +253,8 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
           <button v-if="!wideScreen" type="button" class="side__icon-btn" aria-label="关闭导航" @click="navOpen = false"><Icon name="x" :size="17" /></button>
         </div>
       </div>
-      <nav class="side__nav">
+      <nav ref="sideNavEl" class="side__nav" :class="{ 'has-indicator': navIndicator.visible && navIndicator.hasMeasured }">
+        <span class="side__indicator" :class="{ 'is-ready': navIndicator.ready }" :style="navIndicatorStyle" aria-hidden="true" />
         <button type="button" class="side__item side__item--new" title="新对话" @click="newChat">
           <span class="side__ico"><Icon name="edit" :size="17" /></span><span class="side__label">新对话</span>
         </button>
@@ -349,10 +418,22 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
   color: var(--color-text-secondary); transition: background-color .16s ease, color .16s ease;
 }
 .side__icon-btn:hover, .side__icon-btn.is-active { background: var(--md-state-hover); color: var(--color-ink); }
-.side__nav { display: flex; flex-direction: column; gap: 1px; padding: 2px 10px 6px; }
+.side__nav { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 2px 10px 6px; }
+.side__indicator {
+  position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
+  border-radius: 9999px; background: var(--md-primary-container);
+}
+.side__indicator.is-ready {
+  transition:
+    transform 300ms var(--ease-spring),
+    width 280ms var(--ease-spring),
+    height 240ms var(--ease-spring),
+    opacity 180ms ease;
+}
 
 /* M3 Active Indicator Pill：紧凑高密度主导航项 + 新对话 */
 .side__item {
+  position: relative; z-index: 1;
   display: flex; align-items: center; gap: 11px; width: 100%; height: 35px; padding: 0 12px; border-radius: 9999px;
   color: var(--color-text-secondary); font-size: 13.5px; font-weight: 500; text-align: left; white-space: nowrap; overflow: hidden;
   transition: background-color .16s var(--md-ease), color .16s ease;
@@ -362,6 +443,10 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
 .side__item.is-active {
   background: var(--md-primary-container); color: var(--md-on-primary-container); font-weight: 600;
   box-shadow: none;
+}
+.side__nav.has-indicator .side__item.is-active,
+.side__nav.has-indicator .side__item.is-active:hover {
+  background: transparent;
 }
 .side__ico { position: relative; display: inline-grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; color: inherit; }
 .side.is-collapsed .side__head { justify-content: center; padding: 0; }

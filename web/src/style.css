@@ -526,7 +526,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 }
 .md .md-code__toggle,
 .md .md-code__copy {
-  display: inline-flex; align-items: center; justify-content: center;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   min-height: 26px; padding: 0 11px; border: 1px solid rgba(255, 255, 255, .14);
   border-radius: 9999px; background: rgba(255, 255, 255, .06); color: #f3f1ea;
   font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
@@ -536,6 +536,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
     color 180ms ease,
     transform 180ms var(--md-ease);
 }
+.md .md-code__copy-ico {
+  position: relative; width: 13px; height: 13px; flex: 0 0 13px;
+}
+.md .md-code__copy-ico svg {
+  position: absolute; inset: 0; width: 13px; height: 13px;
+  transition: transform 220ms var(--ease-spring), opacity 180ms ease, filter 180ms ease;
+}
+.md .md-code__copy .ico-check { opacity: 0; transform: scale(.65); filter: blur(2px); }
+.md .md-code__copy.is-copied .ico-copy { opacity: 0; transform: scale(.65); filter: blur(2px); }
+.md .md-code__copy.is-copied .ico-check { opacity: 1; transform: scale(1); filter: blur(0); }
 .md .md-code__toggle {
   background: transparent; color: rgba(236, 234, 227, .8);
 }
@@ -589,11 +599,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
   font-family: var(--font-mono); font-size: inherit; line-height: inherit;
 }
 .md div.md-code.is-copy-flash pre.md-code__pre code {
-  animation: code-copy-flash 520ms var(--ease-spring);
+  animation: code-copy-flash 620ms var(--ease-spring);
 }
 @keyframes code-copy-flash {
-  0% { background: rgba(141, 196, 110, .2); }
-  100% { background: transparent; }
+  0% { background: rgba(141, 196, 110, .28); box-shadow: inset 0 0 0 999px rgba(141, 196, 110, .06); }
+  45% { background: rgba(141, 196, 110, .18); }
+  100% { background: transparent; box-shadow: none; }
 }
 
 /* highlight.js 高对比度暖调深色语法配色（适配布谷暗墨代码卡片） */
@@ -675,3 +686,34 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
   background: var(--color-accent); box-shadow: 0 0 6px rgba(91, 122, 74, .4); animation: route-bar 8s cubic-bezier(.1, .7, .2, 1) forwards;
 }
 @keyframes route-bar { 0% { width: 0; } 15% { width: 45%; } 100% { width: 88%; } }
+
+/* 重叠可撤销删除悬浮条（深墨微光 + 底部 4.5s 倒计时细线） */
+.undo-bar {
+  position: relative; display: flex; align-items: center; gap: 10px;
+  min-height: 46px; padding: 8px 10px 8px 16px; border-radius: 18px; overflow: hidden;
+  background: rgba(27, 27, 25, .92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: #f6f5f0; box-shadow: var(--md-elev-3), 0 0 0 1px rgba(255, 255, 255, .08);
+  font-size: 13.5px; font-weight: 500;
+}
+.undo-bar__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.undo-bar__btn {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  min-height: 30px; padding: 0 14px; border-radius: 9999px;
+  background: #faf9f5; color: #141413; font-size: 12.5px; font-weight: 600;
+  transition: background-color 160ms ease, transform 160ms var(--ease-spring);
+}
+.undo-bar__btn:hover { background: #ffffff; }
+.undo-bar__btn:active { transform: scale(.95); }
+.undo-bar__flush {
+  flex: 0 0 30px; width: 30px; height: 30px; display: inline-grid; place-items: center;
+  border-radius: 9999px; background: rgba(181, 51, 51, .28); color: #ffb4ae;
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms var(--ease-spring);
+}
+.undo-bar__flush:hover { background: var(--color-danger); color: #fff; }
+.undo-bar__flush:active { transform: scale(.94); }
+.undo-bar__timer {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: rgba(141, 196, 110, .82); transform-origin: left center;
+  animation: undo-countdown 4.5s linear forwards;
+}
+@keyframes undo-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }

@@ -31,10 +31,22 @@ const confirm = ref<'selected' | 'old' | null>(null)
 const deleting = ref(false)
 const thumbs = ref<Record<number, string>>({})
 
+interface PendingFilesDelete {
+  ids: number[]
+  timer: number
+  seq: number
+}
+const pendingDelete = ref<PendingFilesDelete | null>(null)
+let pendingSeq = 0
+
+const pendingSet = computed(() => new Set(pendingDelete.value?.ids ?? []))
+const visibleFiles = computed(() => files.value.filter((f) => !pendingSet.value.has(f.id)))
+const displayedTotal = computed(() => Math.max(0, total.value - (pendingDelete.value?.ids.length ?? 0)))
+
 const hasMore = computed(() => files.value.length < total.value)
-const allSelected = computed(() => files.value.length > 0 && files.value.every((f) => selected.value.has(f.id)))
+const allSelected = computed(() => visibleFiles.value.length > 0 && visibleFiles.value.every((f) => selected.value.has(f.id)))
 const someSelected = computed(() => selected.value.size > 0 && !allSelected.value)
-const selectedBytes = computed(() => files.value.reduce((n, f) => (selected.value.has(f.id) ? n + f.size : n), 0))
+const selectedBytes = computed(() => visibleFiles.value.reduce((n, f) => (selected.value.has(f.id) ? n + f.size : n), 0))
 const percent = computed(() => {
   const u = usage.value
   if (!u || !u.quota_bytes) return 0
@@ -70,10 +82,19 @@ function observeThumb(el: unknown, id: number) {
     observer.observe(el)
   }
 }
-onBeforeUnmount(() => observer?.disconnect())
+function flushOnPageHide() {
+  void commitPendingDelete(true)
+}
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  window.removeEventListener('pagehide', flushOnPageHide)
+  void commitPendingDelete(true)
+})
 
 async function load(reset = true) {
   if (reset) {
+    await commitPendingDelete(true)
     loading.value = true
     error.value = ''
   } else loadingMore.value = true
@@ -105,7 +126,50 @@ function toggle(id: number) {
 }
 
 function toggleAll() {
-  selected.value = allSelected.value ? new Set() : new Set(files.value.map((f) => f.id))
+  selected.value = allSelected.value ? new Set() : new Set(visibleFiles.value.map((f) => f.id))
+}
+
+async function commitPendingDelete(silent = false) {
+  const batch = pendingDelete.value
+  if (!batch) return
+  clearTimeout(batch.timer)
+  pendingDelete.value = null
+  const before = usage.value?.used_bytes ?? 0
+  try {
+    const r = await api.deleteFiles({ ids: batch.ids })
+    usage.value = r.usage
+    const idSet = new Set(batch.ids)
+    for (const id of batch.ids) forget(id)
+    files.value = files.value.filter((f) => !idSet.has(f.id))
+    total.value = Math.max(0, total.value - r.deleted)
+    if (!silent) {
+      const freed = Math.max(0, before - r.usage.used_bytes)
+      if (freed) toast(`已永久释放 ${formatSize(freed)}`)
+    }
+  } catch (e) {
+    if (!silent) {
+      toast(fail(e, '删除失败'), { tone: 'danger' })
+    }
+  }
+}
+
+function undoPendingDelete() {
+  const batch = pendingDelete.value
+  if (!batch) return
+  clearTimeout(batch.timer)
+  pendingDelete.value = null
+}
+
+async function stageDeleteSelected() {
+  const ids = [...selected.value]
+  if (!ids.length) return
+  selected.value = new Set()
+  await commitPendingDelete(true)
+  pendingDelete.value = {
+    ids,
+    seq: ++pendingSeq,
+    timer: window.setTimeout(() => void commitPendingDelete(), 4500),
+  }
 }
 
 function open(f: FileItem) {
@@ -163,7 +227,10 @@ function ext(f: FileItem) {
   return i > 0 ? f.filename.slice(i + 1).toUpperCase().slice(0, 5) : 'FILE'
 }
 
-onMounted(() => load())
+onMounted(() => {
+  window.addEventListener('pagehide', flushOnPageHide)
+  load()
+})
 </script>
 
 <template>
@@ -211,30 +278,40 @@ onMounted(() => load())
             <button type="button" :class="{ 'is-active': kind === 'document' }" @click="setKind('document')">文档</button>
           </div>
           <span class="spacer" />
-          <span v-if="!loading" class="caption count">共 <RollingNumber :value="total" /> 个</span>
+          <span v-if="!loading" class="caption count">共 <RollingNumber :value="displayedTotal" /> 个</span>
         </div>
 
-        <div class="selectbar" :class="{ 'is-active': selected.size > 0 }">
-          <label class="selectall">
-            <input
-              type="checkbox"
-              :checked="allSelected"
-              :indeterminate.prop="someSelected"
-              :disabled="!files.length"
-              @change="toggleAll"
-            />
-            <span>全选<template v-if="hasMore && files.length">（已加载的 {{ files.length }} 个）</template></span>
-          </label>
-          <Transition name="morph" mode="out-in">
-            <span v-if="selected.size" key="n" class="selectbar__info">已选 <RollingNumber :value="selected.size" /> 个 · {{ formatSize(selectedBytes) }}</span>
-            <span v-else key="hint" class="selectbar__info caption">勾选文件后可以批量删除</span>
-          </Transition>
-          <span class="spacer" />
-          <button v-if="selected.size" class="btn btn-ghost" @click="selected = new Set()">取消选择</button>
-          <button class="btn btn-danger" :disabled="!selected.size" @click="confirm = 'selected'">
-            <Icon name="trash" :size="15" />删除所选
-          </button>
-        </div>
+        <Transition name="morph" mode="out-in">
+          <div v-if="pendingDelete" :key="`undo-${pendingDelete.seq}`" class="undo-bar select-undo" role="status">
+            <span class="undo-bar__text">已删除 <RollingNumber :value="pendingDelete.ids.length" /> 个文件</span>
+            <button type="button" class="undo-bar__btn" @click="undoPendingDelete">撤销</button>
+            <button type="button" class="undo-bar__flush" aria-label="立即永久删除" title="立即删除" @click="commitPendingDelete()">
+              <Icon name="trash" :size="14" />
+            </button>
+            <span class="undo-bar__timer" aria-hidden="true" />
+          </div>
+          <div v-else key="selectbar" class="selectbar" :class="{ 'is-active': selected.size > 0 }">
+            <label class="selectall">
+              <input
+                type="checkbox"
+                :checked="allSelected"
+                :indeterminate.prop="someSelected"
+                :disabled="!visibleFiles.length"
+                @change="toggleAll"
+              />
+              <span>全选<template v-if="hasMore && visibleFiles.length">（已加载的 {{ visibleFiles.length }} 个）</template></span>
+            </label>
+            <Transition name="morph" mode="out-in">
+              <span v-if="selected.size" key="n" class="selectbar__info">已选 <RollingNumber :value="selected.size" /> 个 · {{ formatSize(selectedBytes) }}</span>
+              <span v-else key="hint" class="selectbar__info caption">勾选文件后可以批量删除</span>
+            </Transition>
+            <span class="spacer" />
+            <button v-if="selected.size" class="btn btn-ghost" @click="selected = new Set()">取消选择</button>
+            <button class="btn btn-danger" :disabled="!selected.size" @click="stageDeleteSelected">
+              <Icon name="trash" :size="15" />删除所选
+            </button>
+          </div>
+        </Transition>
 
         <p v-if="error" class="form-flash form-flash--error">{{ error }}</p>
 
@@ -242,7 +319,7 @@ onMounted(() => load())
           <div v-for="i in 8" :key="i" class="card card--skel"><div class="skeleton card__thumb" /><div class="skeleton line" /><div class="skeleton line short" /></div>
         </div>
 
-        <div v-else-if="!files.length && !error" class="empty">
+        <div v-else-if="!visibleFiles.length && !error" class="empty">
           <span class="empty__icon"><Icon name="folder" :size="28" /></span>
           <h2>{{ kind === 'image' ? '还没有图片' : kind === 'document' ? '还没有文档' : '还没有文件' }}</h2>
           <p class="muted">在聊天里点回形针上传图片或文档，或者让{{ name }}画张图，文件就会出现在这里。</p>
@@ -250,7 +327,7 @@ onMounted(() => load())
 
         <TransitionGroup v-else tag="div" name="list" class="grid">
           <article
-            v-for="f in files"
+            v-for="f in visibleFiles"
             :key="f.id"
             class="card"
             :class="{ 'is-selected': selected.has(f.id) }"
@@ -345,9 +422,13 @@ onMounted(() => load())
 .spacer { flex: 1; }
 .count { white-space: nowrap; }
 
+.selectbar,
+.select-undo {
+  position: sticky; top: 68px; z-index: 5; margin: 0 0 18px;
+}
 .selectbar {
-  position: sticky; top: 68px; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 46px;
-  margin: 0 0 18px; padding: 8px 12px 8px 18px; border: 0; border-radius: 20px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 46px;
+  padding: 8px 12px 8px 18px; border: 0; border-radius: 20px;
   background: rgba(242, 240, 232, .88); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   transition: background-color var(--motion-fast) var(--md-ease), box-shadow var(--motion-fast) var(--md-ease);
 }
@@ -408,6 +489,7 @@ onMounted(() => load())
 .empty p { max-width: 400px; margin: 0 auto; font-size: 14px; line-height: 1.65; }
 @media (hover: none) { .box { opacity: 1 !important; transform: none !important; } }
 @media (max-width: 767px) {
+  .select-undo { top: 60px; }
   .selectbar { top: 60px; padding: 8px 10px 8px 14px; border-radius: 18px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .filter { width: 210px; }

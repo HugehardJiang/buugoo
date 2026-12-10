@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 待办清单：一件件要持续去做的事，做完打勾；可以有截止时间和备注。在聊天里说「帮我记一下要写实验报告」也会加到这里，
 // 有截止时间的快到期还没做完时，布谷会主动问一句。
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { api, ApiError, type Todo } from '../api'
 import Icon from '../Icon.vue'
 import { session } from '../session'
+import { launchOrbitDot } from '../spatialMotion'
 import { toast } from '../toast'
 import Collapse from './Collapse.vue'
 import Modal from './Modal.vue'
@@ -16,16 +17,56 @@ const loaded = ref(false)
 const loadError = ref('')
 const showDone = ref(false)
 const busy = ref<Record<number, boolean>>({})
+const ringEl = ref<HTMLElement | null>(null)
+const ringPulse = ref(false)
+let ringPulseTimer: ReturnType<typeof setTimeout> | undefined
 
-const open = computed(() => items.value.filter((t) => !t.done))
-const done = computed(() => items.value.filter((t) => t.done))
-const allDone = computed(() => items.value.length > 0 && open.value.length === 0)
+interface PendingTodoDelete {
+  mode: 'one' | 'clear_done'
+  items: Todo[]
+  timer: number
+  seq: number
+}
+const pendingDelete = ref<PendingTodoDelete | null>(null)
+let deleteSeq = 0
+
+const pendingDeleteIds = computed(() => new Set(pendingDelete.value?.items.map((x) => x.id) ?? []))
+const visibleItems = computed(() => items.value.filter((t) => !pendingDeleteIds.value.has(t.id)))
+
+const open = computed(() => visibleItems.value.filter((t) => !t.done))
+const done = computed(() => visibleItems.value.filter((t) => t.done))
+const allDone = computed(() => visibleItems.value.length > 0 && open.value.length === 0)
 const RING_R = 10
 const RING_C = 2 * Math.PI * RING_R
-const ringOffset = computed(() => {
-  if (!items.value.length) return RING_C
-  return RING_C * (1 - done.value.length / items.value.length)
+const ringSegments = computed(() => {
+  const total = visibleItems.value.length
+  if (total <= 0 || total > 12) return []
+  const gap = total === 1 ? 0 : 3.4
+  const segLen = Math.max(1.5, (RING_C - gap * total) / total)
+  const stepDeg = 360 / total
+  const doneCount = done.value.length
+  return Array.from({ length: total }, (_, idx) => ({
+    idx,
+    lit: idx < doneCount,
+    dash: `${segLen.toFixed(2)} ${RING_C.toFixed(2)}`,
+    rot: (-90 + stepDeg * idx).toFixed(2),
+  }))
 })
+const ringOffset = computed(() => {
+  if (!visibleItems.value.length) return RING_C
+  return RING_C * (1 - done.value.length / visibleItems.value.length)
+})
+
+function triggerRingPulse() {
+  clearTimeout(ringPulseTimer)
+  ringPulse.value = false
+  requestAnimationFrame(() => {
+    ringPulse.value = true
+    ringPulseTimer = setTimeout(() => {
+      ringPulse.value = false
+    }, 320)
+  })
+}
 
 // 快速添加。
 const quick = reactive({ title: '', date: '', time: '' })
@@ -38,7 +79,20 @@ const form = reactive({ title: '', date: '', time: '', note: '' })
 const formError = ref('')
 const saving = ref(false)
 
-onMounted(load)
+function flushOnPageHide() {
+  void commitPendingDelete(true)
+}
+
+onMounted(() => {
+  load()
+  window.addEventListener('pagehide', flushOnPageHide)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(ringPulseTimer)
+  window.removeEventListener('pagehide', flushOnPageHide)
+  void commitPendingDelete(true)
+})
 
 async function load() {
   try {
@@ -96,8 +150,13 @@ async function setDoneState(id: number, nextDone: boolean, showUndo = false) {
   }
 }
 
-function toggle(t: Todo) {
-  return setDoneState(t.id, !t.done, !t.done)
+function toggle(t: Todo, ev?: Event) {
+  const nextDone = !t.done
+  if (nextDone) {
+    const srcEl = ev?.currentTarget instanceof HTMLElement ? ev.currentTarget : null
+    launchOrbitDot(srcEl, ringEl.value, triggerRingPulse)
+  }
+  return setDoneState(t.id, nextDone, nextDone)
 }
 
 function openEdit(t: Todo) {
@@ -124,25 +183,55 @@ async function save() {
   }
 }
 
+async function commitPendingDelete(silent = false) {
+  const batch = pendingDelete.value
+  if (!batch) return
+  clearTimeout(batch.timer)
+  pendingDelete.value = null
+  try {
+    if (batch.mode === 'clear_done') {
+      await api.clearDoneTodos()
+    } else if (batch.items.length === 1) {
+      await api.deleteTodo(batch.items[0].id)
+    }
+    if (!silent) await load()
+  } catch (e) {
+    if (!silent) {
+      toast(e instanceof ApiError ? e.message : '删除失败', { tone: 'danger' })
+      await load()
+    }
+  }
+}
+
+function undoPendingDelete() {
+  const batch = pendingDelete.value
+  if (!batch) return
+  clearTimeout(batch.timer)
+  pendingDelete.value = null
+}
+
 async function remove() {
   const t = editingItem.value
-  if (!t || !confirm(`删除「${t.title}」？`)) return
-  try {
-    await api.deleteTodo(t.id)
-    editing.value = false
-    await load()
-  } catch (e) {
-    formError.value = e instanceof ApiError ? e.message : '删除失败'
+  if (!t) return
+  editing.value = false
+  await commitPendingDelete()
+  pendingDelete.value = {
+    mode: 'one',
+    items: [t],
+    seq: ++deleteSeq,
+    timer: window.setTimeout(() => void commitPendingDelete(), 4500),
   }
 }
 
 async function clearDone() {
-  if (!confirm(`删掉全部 ${done.value.length} 项做完的？`)) return
-  try {
-    await api.clearDoneTodos()
-    await load()
-  } catch (e) {
-    toast(e instanceof ApiError ? e.message : '操作失败')
+  const snapshot = [...done.value]
+  if (!snapshot.length) return
+  await commitPendingDelete()
+  pendingDelete.value = {
+    mode: 'clear_done',
+    items: snapshot,
+    seq: ++deleteSeq,
+    timer: window.setTimeout(() => void commitPendingDelete(), 4500),
   }
 }
 
@@ -179,31 +268,57 @@ function soon(t: Todo) {
     <div class="head">
       <div class="head__title">
         <h2>待办</h2>
-        <span v-if="items.length" class="caption head__count" :class="{ 'is-complete': allDone }">
-          <template v-if="allDone">全部完成（<RollingNumber :value="items.length" /> 项）</template>
-          <template v-else>已完成 <RollingNumber :value="done.length" /> / <RollingNumber :value="items.length" /> 项</template>
+        <span v-if="visibleItems.length" class="caption head__count" :class="{ 'is-complete': allDone }">
+          <template v-if="allDone">全部完成（<RollingNumber :value="visibleItems.length" /> 项）</template>
+          <template v-else>已完成 <RollingNumber :value="done.length" /> / <RollingNumber :value="visibleItems.length" /> 项</template>
         </span>
       </div>
       <div
-        v-if="items.length"
+        v-if="visibleItems.length"
+        ref="ringEl"
         class="ring"
-        :class="{ 'is-complete': allDone }"
+        :class="{ 'is-complete': allDone, 'is-pulse': ringPulse }"
         role="progressbar"
         :aria-valuenow="done.length"
         aria-valuemin="0"
-        :aria-valuemax="items.length"
-        :aria-label="`已完成 ${done.length} / ${items.length} 项待办`"
+        :aria-valuemax="visibleItems.length"
+        :aria-label="`已完成 ${done.length} / ${visibleItems.length} 项待办`"
       >
         <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true">
-          <circle class="ring__bg" cx="13" cy="13" :r="RING_R" />
-          <circle
-            class="ring__fg"
-            cx="13"
-            cy="13"
-            :r="RING_R"
-            :stroke-dasharray="RING_C"
-            :stroke-dashoffset="ringOffset"
-          />
+          <template v-if="ringSegments.length">
+            <circle
+              v-for="seg in ringSegments"
+              :key="`track-${seg.idx}`"
+              class="ring__seg-bg"
+              cx="13"
+              cy="13"
+              :r="RING_R"
+              :stroke-dasharray="seg.dash"
+              :transform="`rotate(${seg.rot} 13 13)`"
+            />
+            <circle
+              v-for="seg in ringSegments"
+              :key="`fill-${seg.idx}`"
+              class="ring__seg-fg"
+              :class="{ 'is-lit': seg.lit }"
+              cx="13"
+              cy="13"
+              :r="RING_R"
+              :stroke-dasharray="seg.dash"
+              :transform="`rotate(${seg.rot} 13 13)`"
+            />
+          </template>
+          <template v-else>
+            <circle class="ring__bg" cx="13" cy="13" :r="RING_R" />
+            <circle
+              class="ring__fg"
+              cx="13"
+              cy="13"
+              :r="RING_R"
+              :stroke-dasharray="RING_C"
+              :stroke-dashoffset="ringOffset"
+            />
+          </template>
           <path class="ring__check" d="M8.8 13.3l2.8 2.8 5.6-6.2" />
         </svg>
       </div>
@@ -219,10 +334,25 @@ function soon(t: Todo) {
       <button class="btn btn-primary btn-sm" :disabled="!quick.title.trim() || adding">添加</button>
     </form>
 
+    <Transition name="pop">
+      <div v-if="pendingDelete" :key="pendingDelete.seq" class="undo-bar todo-undo" role="status">
+        <span class="undo-bar__text">
+          已删除
+          <template v-if="pendingDelete.mode === 'one'">「{{ pendingDelete.items[0]?.title }}」</template>
+          <template v-else><RollingNumber :value="pendingDelete.items.length" /> 项已完成的待办</template>
+        </span>
+        <button type="button" class="undo-bar__btn" @click="undoPendingDelete">撤销</button>
+        <button type="button" class="undo-bar__flush" aria-label="立即永久删除" title="立即删除" @click="commitPendingDelete()">
+          <Icon name="trash" :size="14" />
+        </button>
+        <span class="undo-bar__timer" aria-hidden="true" />
+      </div>
+    </Transition>
+
     <p v-if="loadError" class="form-flash form-flash--error">{{ loadError }}</p>
     <TransitionGroup v-if="open.length" tag="ul" name="list" class="todo-list">
       <li v-for="t in open" :key="t.id" class="todo">
-        <button type="button" class="check" role="checkbox" :aria-checked="t.done" :aria-label="`完成「${t.title}」`" @click="toggle(t)">
+        <button type="button" class="check" role="checkbox" :aria-checked="t.done" :aria-label="`完成「${t.title}」`" @click="toggle(t, $event)">
           <svg v-if="t.done" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
         </button>
         <button type="button" class="todo__main" @click="openEdit(t)">
@@ -247,7 +377,7 @@ function soon(t: Todo) {
       <Collapse :open="showDone">
         <TransitionGroup tag="ul" name="list" class="todo-list">
           <li v-for="t in done" :key="t.id" class="todo is-done">
-            <button type="button" class="check is-on" role="checkbox" :aria-checked="true" :aria-label="`取消完成「${t.title}」`" @click="toggle(t)">
+            <button type="button" class="check is-on" role="checkbox" :aria-checked="true" :aria-label="`取消完成「${t.title}」`" @click="toggle(t, $event)">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
             </button>
             <button type="button" class="todo__main" @click="openEdit(t)">
@@ -298,21 +428,36 @@ function soon(t: Todo) {
   border-radius: 50%; transition: background-color 280ms var(--ease-spring), transform 280ms var(--ease-bounce);
 }
 .ring.is-complete { background: var(--color-accent); transform: scale(1.06); }
+.ring.is-pulse { animation: ring-pulse 320ms var(--ease-bounce); }
+@keyframes ring-pulse {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
 .ring svg { display: block; overflow: visible; }
-.ring__bg { fill: none; stroke: rgba(20, 20, 19, .1); stroke-width: 2.2; }
+.ring__bg,
+.ring__seg-bg { fill: none; stroke: rgba(20, 20, 19, .1); stroke-width: 2.2; stroke-linecap: round; }
 .ring__fg {
   fill: none; stroke: var(--color-accent); stroke-width: 2.4; stroke-linecap: round;
   transform: rotate(-90deg); transform-origin: 13px 13px;
   transition: stroke-dashoffset 420ms var(--ease-spring), opacity 200ms ease;
 }
+.ring__seg-fg {
+  fill: none; stroke: var(--color-accent); stroke-width: 2.5; stroke-linecap: round;
+  opacity: 0; transition: opacity 240ms var(--ease-spring), stroke-width 240ms var(--ease-spring);
+}
+.ring__seg-fg.is-lit { opacity: 1; }
 .ring.is-complete .ring__bg,
-.ring.is-complete .ring__fg { opacity: 0; }
+.ring.is-complete .ring__fg,
+.ring.is-complete .ring__seg-bg,
+.ring.is-complete .ring__seg-fg { opacity: 0; }
 .ring__check {
   fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
   stroke-dasharray: 18; stroke-dashoffset: 18; opacity: 0;
   transition: stroke-dashoffset 320ms var(--ease-spring) 80ms, opacity 160ms ease 60ms;
 }
 .ring.is-complete .ring__check { stroke-dashoffset: 0; opacity: 1; }
+.todo-undo { margin: 12px 0 2px; }
 h2 { margin: 0; font-family: var(--font-sans); font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
 .intro { margin: 0 0 16px; line-height: 1.65; }
 .quick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
