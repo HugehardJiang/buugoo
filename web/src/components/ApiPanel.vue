@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 设置 → API：用 OpenAI 或 Anthropic 格式的接口调用自己能用的模型。套餐包含 API 接入时才能用。
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, ApiError, type APIKeyInfo, type APIModel } from '../api'
 import { session } from '../session'
 import { toast } from '../toast'
 import Icon from '../Icon.vue'
+import Collapse from './Collapse.vue'
 import Modal from './Modal.vue'
 
 const name = computed(() => session.meta?.name ?? '布谷')
@@ -36,12 +37,24 @@ async function load() {
   }
 }
 
-async function copy(text: string, what = '已复制') {
+const copiedKey = ref('')
+let copyResetTimer: ReturnType<typeof setTimeout> | undefined
+
+onBeforeUnmount(() => clearTimeout(copyResetTimer))
+
+async function copy(text: string, what = '已复制', markKey = '') {
   try {
     await navigator.clipboard.writeText(text)
+    if (markKey) {
+      copiedKey.value = markKey
+      clearTimeout(copyResetTimer)
+      copyResetTimer = setTimeout(() => {
+        if (copiedKey.value === markKey) copiedKey.value = ''
+      }, 1800)
+    }
     toast(what)
   } catch {
-    toast('复制失败，请手动选中复制')
+    toast('复制失败，请手动选中复制', { tone: 'danger' })
   }
 }
 
@@ -139,12 +152,22 @@ export ANTHROPIC_API_KEY=你的 API Key`,
         <div class="kv">
           <span class="kv__k">OpenAI 格式</span>
           <code class="kv__v">{{ origin }}/v1</code>
-          <button class="icon-btn" title="复制" aria-label="复制 OpenAI 接口地址" @click="copy(`${origin}/v1`)"><Icon name="clip" :size="15" /></button>
+          <button class="icon-btn" :class="{ 'is-copied': copiedKey === 'openai-url' }" title="复制" aria-label="复制 OpenAI 接口地址" @click="copy(`${origin}/v1`, '已复制 OpenAI 接口地址', 'openai-url')">
+            <Transition name="morph" mode="out-in">
+              <Icon v-if="copiedKey === 'openai-url'" key="ok" name="check" :size="15" />
+              <Icon v-else key="cp" name="clip" :size="15" />
+            </Transition>
+          </button>
         </div>
         <div class="kv">
           <span class="kv__k">Anthropic 格式</span>
           <code class="kv__v">{{ origin }}</code>
-          <button class="icon-btn" title="复制" aria-label="复制 Anthropic 接口地址" @click="copy(origin)"><Icon name="clip" :size="15" /></button>
+          <button class="icon-btn" :class="{ 'is-copied': copiedKey === 'anthropic-url' }" title="复制" aria-label="复制 Anthropic 接口地址" @click="copy(origin, '已复制 Anthropic 接口地址', 'anthropic-url')">
+            <Transition name="morph" mode="out-in">
+              <Icon v-if="copiedKey === 'anthropic-url'" key="ok" name="check" :size="15" />
+              <Icon v-else key="cp" name="clip" :size="15" />
+            </Transition>
+          </button>
         </div>
       </div>
 
@@ -152,13 +175,31 @@ export ANTHROPIC_API_KEY=你的 API Key`,
         <h3>API Key</h3>
         <button class="btn btn-sm btn-primary" :disabled="session.impersonated" @click="creating = true"><Icon name="plus" :size="14" /> 新建</button>
       </div>
-      <p v-if="!keys.length" class="caption">还没有 API Key。</p>
+      <Collapse :open="!!created">
+        <div class="reveal" role="status">
+          <div class="reveal__head">
+            <span class="reveal__badge">新密钥只显示这一次</span>
+            <button type="button" class="btn btn-sm btn-ghost" @click="created = ''">完成</button>
+          </div>
+          <div class="created">
+            <code>{{ created }}</code>
+            <button type="button" class="btn btn-sm btn-primary" @click="copy(created, 'API Key 已复制', 'created-key')">
+              <Transition name="morph" mode="out-in">
+                <span v-if="copiedKey === 'created-key'" key="ok">已复制</span>
+                <span v-else key="cp">复制</span>
+              </Transition>
+            </button>
+          </div>
+          <p class="caption warn">请妥善保存，关闭后将不再显示完整密钥；若泄露可随时删掉重开。</p>
+        </div>
+      </Collapse>
+      <p v-if="!keys.length && !created" class="caption">还没有 API Key。</p>
       <div v-for="k in keys" :key="k.id" class="key">
         <div class="key__text">
           <p class="key__name">{{ k.name || '未命名' }} <code>{{ k.hint }}</code></p>
           <p class="caption">创建于 {{ new Date(k.created_at).toLocaleDateString() }} · 最近使用：{{ when(k.last_used_at) }}</p>
         </div>
-        <button class="btn btn-sm btn-ghost" :disabled="session.impersonated" @click="removing = k">删除</button>
+        <button class="btn btn-sm btn-ghost key__del" :disabled="session.impersonated" @click="removing = k">删除</button>
       </div>
 
       <h3>能用的模型</h3>
@@ -176,8 +217,13 @@ export ANTHROPIC_API_KEY=你的 API Key`,
         <button type="button" role="tab" :aria-selected="tab === 'openai'" :class="{ 'is-active': tab === 'openai' }" @click="tab = 'openai'">OpenAI 格式</button>
         <button type="button" role="tab" :aria-selected="tab === 'anthropic'" :class="{ 'is-active': tab === 'anthropic' }" @click="tab = 'anthropic'">Anthropic 格式</button>
       </div>
-      <div class="code">
-        <button class="icon-btn code__copy" title="复制" aria-label="复制示例" @click="copy(examples[tab])"><Icon name="clip" :size="15" /></button>
+      <div class="code" :class="{ 'is-flash': copiedKey === `code-${tab}` }">
+        <button class="icon-btn code__copy" :class="{ 'is-copied': copiedKey === `code-${tab}` }" title="复制" aria-label="复制示例" @click="copy(examples[tab], '已复制示例代码', `code-${tab}`)">
+          <Transition name="morph" mode="out-in">
+            <Icon v-if="copiedKey === `code-${tab}`" key="ok" name="check" :size="15" />
+            <Icon v-else key="cp" name="clip" :size="15" />
+          </Transition>
+        </button>
         <pre>{{ examples[tab] }}</pre>
       </div>
       <p class="caption">
@@ -194,17 +240,6 @@ export ANTHROPIC_API_KEY=你的 API Key`,
       <div class="modal-actions">
         <button class="btn" @click="creating = false">取消</button>
         <button class="btn btn-primary" :disabled="busy" @click="create">{{ busy ? '正在创建' : '创建' }}</button>
-      </div>
-    </Modal>
-
-    <Modal :open="!!created" title="API Key 已创建" subtitle="只显示这一次，关掉后就看不到了，请现在复制保存好。" @close="created = ''">
-      <div class="created">
-        <code>{{ created }}</code>
-        <button class="btn btn-sm btn-primary" @click="copy(created, 'API Key 已复制')">复制</button>
-      </div>
-      <p class="caption warn">别把它发给别人或写进公开的代码里：拿到它的人能用你的额度和余额。泄露了就删掉重新建一个。</p>
-      <div class="modal-actions">
-        <button class="btn btn-primary" @click="created = ''">我已保存</button>
       </div>
     </Modal>
 
@@ -243,10 +278,25 @@ h3 { margin: 24px 0 10px; font-size: 15px; font-weight: 500; letter-spacing: -.0
 .sub-head { display: flex; align-items: center; justify-content: space-between; margin-top: 26px; margin-bottom: 6px; }
 .sub-head h3 { margin: 0; }
 .key {
-  display: flex; align-items: center; gap: 10px; padding: 12px 0;
+  display: flex; align-items: center; gap: 10px; padding: 12px 10px; margin: 0 -10px; border-radius: 14px;
   border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .08));
+  transition: background-color 160ms ease;
 }
+.key:hover { background: var(--md-state-hover); }
 .key:first-of-type { border-top: 0; }
+@media (hover: hover) {
+  .key__del { opacity: 0; transition: opacity 160ms ease; }
+  .key:hover .key__del, .key:focus-within .key__del { opacity: 1; }
+}
+.reveal {
+  margin: 10px 0 14px; padding: 14px 16px; border-radius: 20px;
+  background: var(--md-primary-container); box-shadow: var(--md-elev-1);
+}
+.reveal__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.reveal__badge { font-size: 12.5px; font-weight: 600; color: var(--md-on-primary-container); }
+.icon-btn.is-copied { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.code.is-flash pre { animation: api-code-flash 500ms var(--ease-spring); }
+@keyframes api-code-flash { 0% { background: var(--md-primary-container); } 100% { background: var(--md-surface-container-low); } }
 .key__text { flex: 1; min-width: 0; }
 .key__text p { margin: 0; }
 .key__name { color: var(--color-ink); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
@@ -275,7 +325,7 @@ h3 { margin: 24px 0 10px; font-size: 15px; font-weight: 500; letter-spacing: -.0
   background: var(--md-surface-container-low); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.65;
 }
 .code__copy { position: absolute; top: 8px; right: 8px; background: var(--md-surface-container-lowest); border: 0; box-shadow: var(--md-elev-1); }
-.created { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--md-surface-container-low); border: 0; }
+.created { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--md-surface-container-lowest); border: 0; }
 .created code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .warn { margin: 10px 0 0; }
 @media (max-width: 600px) {

@@ -1579,15 +1579,19 @@ onBeforeUnmount(() => {
             </div>
             <span class="spacer" />
             <button v-if="sending" type="button" class="composer__send is-stop" aria-label="停止生成" title="停止生成" @click="stop">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <rect x="6" y="6" width="12" height="12" rx="2.5" />
-              </svg>
+              <Transition name="morph" mode="out-in">
+                <svg key="stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="2.5" />
+                </svg>
+              </Transition>
             </button>
             <button v-else type="submit" class="composer__send" :disabled="!canSend" aria-label="发送" title="Enter 发送，Shift+Enter 换行">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 19V5" />
-                <path d="M6.5 10.5L12 5l5.5 5.5" />
-              </svg>
+              <Transition name="morph" mode="out-in">
+                <svg key="send" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 19V5" />
+                  <path d="M6.5 10.5L12 5l5.5 5.5" />
+                </svg>
+              </Transition>
             </button>
           </div>
         </div>
@@ -1780,8 +1784,8 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
 }
 .bubble--bot :deep(.math-display) { max-width: 100%; }
-.is-fresh .bubble--bot { animation: bubble-in 320ms var(--md-ease) both; transform-origin: left top; }
-@keyframes bubble-in { from { opacity: 0; transform: translateY(6px); } }
+.is-fresh .bubble--bot { animation: bubble-in 340ms var(--ease-spring, var(--md-ease)) both; transform-origin: left top; }
+@keyframes bubble-in { from { opacity: 0; transform: translate3d(0, 6px, 0); filter: blur(3px); } }
 
 /* 思考过程：Gemini 风格轻量紧凑胶囊触发 + 展开左侧细线阅读块 */
 .thinking { max-width: min(680px, 100%); margin-bottom: 8px; }
@@ -1844,11 +1848,11 @@ onBeforeUnmount(() => {
 .composer__box {
   display: flex; flex-direction: column; max-width: 800px; margin: 0 auto; padding: 12px 14px 10px 18px;
   border: 0; border-radius: 24px; background: var(--md-surface-container-lowest);
-  box-shadow: var(--md-elev-2);
+  box-shadow: var(--md-elev-2), 0 0 0 1px rgba(20, 20, 19, .05);
   transition: box-shadow .22s var(--md-ease), background-color .2s ease;
 }
 .composer__box:focus-within {
-  box-shadow: var(--md-elev-3), 0 0 0 2px rgba(91, 122, 74, .18);
+  box-shadow: var(--md-elev-3), 0 0 0 2px rgba(91, 122, 74, .2);
 }
 .composer__input {
   width: 100%; min-height: 36px; max-height: 220px; padding: 2px 4px 8px 0; border: 0; outline: 0; resize: none;
@@ -1897,8 +1901,8 @@ onBeforeUnmount(() => {
   position: absolute; left: 0; right: auto; bottom: calc(100% + 10px); z-index: 20; display: flex;
   max-width: min(612px, calc(100vw - 32px));
   border: 0; border-radius: 28px; background: var(--md-surface-container-lowest);
-  box-shadow: var(--md-elev-3);
-  animation: toast-in 180ms var(--md-ease); overflow: hidden;
+  box-shadow: var(--md-elev-3), 0 0 0 1px rgba(20, 20, 19, .06);
+  overflow: hidden;
 }
 /* 三栏：左边厂商与收藏，中间搜索与模型，右边思考等级 */
 .picker__rail {

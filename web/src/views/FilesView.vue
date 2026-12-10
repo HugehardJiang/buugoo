@@ -7,6 +7,7 @@ import { api, ApiError, type FileItem, type Usage } from '../api'
 import { blobURL, download, forget } from '../blobs'
 import Icon from '../Icon.vue'
 import Modal from '../components/Modal.vue'
+import RollingNumber from '../components/RollingNumber.vue'
 import TopBlur from '../components/TopBlur.vue'
 import { dateTime, formatSize } from '../format'
 import { openLightbox } from '../lightbox'
@@ -210,7 +211,7 @@ onMounted(() => load())
             <button type="button" :class="{ 'is-active': kind === 'document' }" @click="setKind('document')">文档</button>
           </div>
           <span class="spacer" />
-          <span v-if="!loading" class="caption count">共 {{ total }} 个</span>
+          <span v-if="!loading" class="caption count">共 <RollingNumber :value="total" /> 个</span>
         </div>
 
         <div class="selectbar" :class="{ 'is-active': selected.size > 0 }">
@@ -224,8 +225,8 @@ onMounted(() => load())
             />
             <span>全选<template v-if="hasMore && files.length">（已加载的 {{ files.length }} 个）</template></span>
           </label>
-          <Transition name="fade" mode="out-in">
-            <span v-if="selected.size" key="n" class="selectbar__info">已选 {{ selected.size }} 个 · {{ formatSize(selectedBytes) }}</span>
+          <Transition name="morph" mode="out-in">
+            <span v-if="selected.size" key="n" class="selectbar__info">已选 <RollingNumber :value="selected.size" /> 个 · {{ formatSize(selectedBytes) }}</span>
             <span v-else key="hint" class="selectbar__info caption">勾选文件后可以批量删除</span>
           </Transition>
           <span class="spacer" />
@@ -350,7 +351,7 @@ onMounted(() => load())
   background: rgba(242, 240, 232, .88); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   transition: background-color var(--motion-fast) var(--md-ease), box-shadow var(--motion-fast) var(--md-ease);
 }
-.selectbar.is-active { background: rgba(255, 255, 255, .94); box-shadow: var(--md-elev-2); }
+.selectbar.is-active { background: rgba(255, 255, 255, .96); box-shadow: var(--md-elev-2), 0 0 0 1px rgba(20, 20, 19, .06); }
 .selectall { display: inline-flex; align-items: center; gap: 8px; color: var(--color-ink); font-size: 14px; font-weight: 500; cursor: pointer; user-select: none; }
 .selectall input { width: 16px; height: 16px; }
 .selectbar__info { color: var(--color-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -362,7 +363,7 @@ onMounted(() => load())
   transition: background-color var(--motion-fast) var(--md-ease), box-shadow var(--motion-fast) var(--md-ease), transform var(--motion-fast) var(--md-ease);
 }
 .card:hover { background: var(--md-surface-container); box-shadow: var(--md-elev-1); transform: translateY(-2px); }
-.card.is-selected { background: var(--md-primary-container); box-shadow: var(--md-elev-1); }
+.card.is-selected { background: var(--md-primary-container); box-shadow: 0 0 0 2px var(--color-accent), var(--md-elev-1); }
 .card--skel { padding-bottom: 12px; }
 .card--skel .line { height: 12px; margin: 12px 12px 0; }
 .card--skel .line.short { width: 50%; }
@@ -383,8 +384,8 @@ onMounted(() => load())
 .card__check .box {
   display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border: 1.5px solid rgba(255, 255, 255, .95);
   border-radius: var(--radius-pill); background: rgba(20, 20, 19, .32); color: transparent; box-shadow: 0 1px 3px rgba(20, 20, 19, .22);
-  opacity: 0; transform: scale(.9);
-  transition: opacity var(--motion-fast) ease, transform 220ms var(--ease-editorial), background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+  opacity: 0; transform: scale(.86);
+  transition: opacity var(--motion-fast) ease, transform 240ms var(--ease-bounce), background-color var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 .card:hover .box, .card__check input:focus-visible + .box, .is-selected .box, .selectbar.is-active ~ .grid .box { opacity: 1; transform: none; }
 .card__check input:focus-visible + .box { outline: 2px solid var(--color-ink); outline-offset: 2px; }

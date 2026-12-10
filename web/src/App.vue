@@ -11,7 +11,7 @@ import PublicHeader from './components/PublicHeader.vue'
 import { memoriesUnlocked } from './memoryLock'
 import { isPublicSerifTheme, publicThemeStyle } from './publicSite'
 import { logout, needsLogin, session } from './session'
-import { toasts } from './toast'
+import { toasts, triggerToastAction } from './toast'
 import { prefetchRouteByName, routeLoading } from './router'
 
 // 强制通知弹窗要用 Markdown 渲染，单独加载，不拖慢首屏。
@@ -314,7 +314,13 @@ const userNote = computed(() => (session.user?.is_admin ? '管理员' : session.
   <NoticeGate v-if="inWorkspace && session.user && !session.impersonated && !needsLogin()" :key="session.user.id" />
   <Lightbox />
   <TransitionGroup tag="div" name="toast" class="toast-stack" aria-live="polite">
-    <div v-for="t in toasts" :key="t.id" class="toast">{{ t.text }}</div>
+    <div v-for="t in toasts" :key="t.id" class="toast" :class="`toast--${t.tone}`">
+      <span class="toast__dot" aria-hidden="true" />
+      <span class="toast__text">{{ t.text }}</span>
+      <button v-if="t.actionLabel" type="button" class="toast__action" @click="triggerToastAction(t.id)">
+        {{ t.actionLabel }}
+      </button>
+    </div>
   </TransitionGroup>
 </template>
 

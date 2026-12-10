@@ -4,6 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, ApiError, type MemoPage, type MemoPageInfo } from '../api'
 import Modal from '../components/Modal.vue'
+import RollingNumber from '../components/RollingNumber.vue'
 import TopBlur from '../components/TopBlur.vue'
 import { shortWhen } from '../format'
 import { renderMarkdown } from '../markdown'
@@ -31,6 +32,8 @@ const shown = computed(() => {
   return (pages.value ?? []).filter((p) => !q || p.title.toLowerCase().includes(q) || p.preview.toLowerCase().includes(q))
 })
 const dirty = computed(() => !!current.value && (title.value !== current.value.title || content.value !== current.value.content))
+const wordCount = computed(() => (editing.value ? content.value : current.value?.content ?? '').replace(/\s+/g, '').length)
+const statusText = computed(() => (saving.value ? '正在保存' : dirty.value ? '未保存' : savedAt.value))
 
 onMounted(async () => {
   await load()
@@ -191,7 +194,9 @@ function finishEdit() {
             <button type="button" class="btn btn-sm btn-ghost back" @click="back">‹ 全部</button>
             <input v-if="editing" v-model="title" class="text-input title-input" maxlength="40" aria-label="标题" />
             <h2 v-else class="title">{{ current.title }}</h2>
-            <span class="caption status">{{ saving ? '正在保存' : dirty ? '未保存' : savedAt }}</span>
+            <Transition name="morph" mode="out-in">
+              <span :key="statusText || 'idle'" class="caption status">{{ statusText }}</span>
+            </Transition>
             <button v-if="editing" type="button" class="btn btn-sm btn-primary" @click="finishEdit">完成</button>
             <button v-else type="button" class="btn btn-sm" @click="editing = true"><Icon name="edit" :size="14" /> 编辑</button>
             <button type="button" class="icon-btn" aria-label="删除这一页" title="删除这一页" @click="confirmDelete = true"><Icon name="trash" :size="16" /></button>
@@ -206,7 +211,7 @@ function finishEdit() {
           />
           <div v-else-if="current.content.trim()" class="md" @dblclick="editing = true" v-html="renderMarkdown(current.content)" />
           <p v-else class="caption">这一页还是空的，点「编辑」写点什么。</p>
-          <p class="caption foot">最后修改：{{ shortWhen(current.updated_at) }}</p>
+          <p class="caption foot">最后修改：{{ shortWhen(current.updated_at) }} · 共 <RollingNumber :value="wordCount" /> 字</p>
         </section>
         <section v-else class="memo__placeholder">
           <p class="caption">选一页查看，或者新建一页。</p>

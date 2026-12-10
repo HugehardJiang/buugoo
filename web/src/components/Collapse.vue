@@ -27,8 +27,25 @@ function onEnd(e: TransitionEvent) {
 <style scoped>
 .collapse {
   display: grid; grid-template-rows: 0fr; opacity: 0;
-  transition: grid-template-rows var(--motion-page) var(--ease-editorial), opacity var(--motion-fast) ease;
+  transition: grid-template-rows 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), opacity 200ms ease;
 }
 .collapse.is-open { grid-template-rows: 1fr; opacity: 1; }
-.collapse__inner { min-height: 0; overflow: hidden; }
+.collapse__inner {
+  min-height: 0; overflow: hidden;
+  transform: translate3d(0, -4px, 0);
+  filter: blur(3px);
+  transition: transform 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), filter 220ms ease;
+}
+.collapse.is-open .collapse__inner {
+  transform: translate3d(0, 0, 0);
+  filter: blur(0px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .collapse,
+  .collapse__inner {
+    transition: none;
+    transform: none;
+    filter: none;
+  }
+}
 </style>

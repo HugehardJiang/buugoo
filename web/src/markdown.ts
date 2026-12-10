@@ -8,6 +8,7 @@ import { toast } from './toast'
 
 const CODE_COLLAPSE_LINE_LIMIT = 24
 const copyResetTimers = new WeakMap<HTMLButtonElement, ReturnType<typeof setTimeout>>()
+const copyFlashTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
 let markdownDelegationBound = false
 
 function toggleCodeBlock(wrap: HTMLElement, fromBottomBar: boolean) {
@@ -68,6 +69,20 @@ function bindMarkdownInteractions() {
       }
       const prev = copyResetTimers.get(btn)
       if (prev) clearTimeout(prev)
+      if (wrap instanceof HTMLElement) {
+        const prevFlash = copyFlashTimers.get(wrap)
+        if (prevFlash) clearTimeout(prevFlash)
+        wrap.classList.remove('is-copy-flash')
+        void wrap.offsetWidth
+        wrap.classList.add('is-copy-flash')
+        copyFlashTimers.set(
+          wrap,
+          setTimeout(() => {
+            wrap.classList.remove('is-copy-flash')
+            copyFlashTimers.delete(wrap)
+          }, 540),
+        )
+      }
       btn.textContent = '已复制'
       btn.classList.add('is-copied')
       btn.setAttribute('aria-label', '已复制代码')

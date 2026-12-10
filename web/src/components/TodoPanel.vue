@@ -3,9 +3,12 @@
 // 有截止时间的快到期还没做完时，布谷会主动问一句。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, ApiError, type Todo } from '../api'
+import Icon from '../Icon.vue'
 import { session } from '../session'
 import { toast } from '../toast'
+import Collapse from './Collapse.vue'
 import Modal from './Modal.vue'
+import RollingNumber from './RollingNumber.vue'
 
 const name = computed(() => session.meta?.name ?? '布谷')
 const items = ref<Todo[]>([])
@@ -16,6 +19,13 @@ const busy = ref<Record<number, boolean>>({})
 
 const open = computed(() => items.value.filter((t) => !t.done))
 const done = computed(() => items.value.filter((t) => t.done))
+const allDone = computed(() => items.value.length > 0 && open.value.length === 0)
+const RING_R = 10
+const RING_C = 2 * Math.PI * RING_R
+const ringOffset = computed(() => {
+  if (!items.value.length) return RING_C
+  return RING_C * (1 - done.value.length / items.value.length)
+})
 
 // 快速添加。
 const quick = reactive({ title: '', date: '', time: '' })
@@ -59,20 +69,35 @@ async function add() {
   }
 }
 
-async function toggle(t: Todo) {
-  if (busy.value[t.id]) return
-  busy.value[t.id] = true
-  const was = t.done
-  t.done = !was // 先在界面上打勾，失败再改回来
+async function setDoneState(id: number, nextDone: boolean, showUndo = false) {
+  if (busy.value[id]) return
+  const target = items.value.find((x) => x.id === id)
+  if (!target) return
+  busy.value[id] = true
+  const was = target.done
+  target.done = nextDone // 先在界面上响应，失败再改回来
   try {
-    await api.updateTodo(t.id, { done: !was })
+    await api.updateTodo(id, { done: nextDone })
+    if (nextDone && showUndo) {
+      toast(`已完成「${target.title}」`, {
+        tone: 'success',
+        actionLabel: '撤销',
+        onAction: () => {
+          void setDoneState(id, false, false)
+        },
+      })
+    }
     await load()
   } catch (e) {
-    t.done = was
-    toast(e instanceof ApiError ? e.message : '操作失败')
+    target.done = was
+    toast(e instanceof ApiError ? e.message : '操作失败', { tone: 'danger' })
   } finally {
-    busy.value[t.id] = false
+    busy.value[id] = false
   }
+}
+
+function toggle(t: Todo) {
+  return setDoneState(t.id, !t.done, !t.done)
 }
 
 function openEdit(t: Todo) {
@@ -152,8 +177,36 @@ function soon(t: Todo) {
 <template>
   <section id="todos" class="panel panel--inset">
     <div class="head">
-      <h2>待办</h2>
-      <span v-if="open.length" class="caption">{{ open.length }} 项没做完</span>
+      <div class="head__title">
+        <h2>待办</h2>
+        <span v-if="items.length" class="caption head__count" :class="{ 'is-complete': allDone }">
+          <template v-if="allDone">全部完成（<RollingNumber :value="items.length" /> 项）</template>
+          <template v-else>已完成 <RollingNumber :value="done.length" /> / <RollingNumber :value="items.length" /> 项</template>
+        </span>
+      </div>
+      <div
+        v-if="items.length"
+        class="ring"
+        :class="{ 'is-complete': allDone }"
+        role="progressbar"
+        :aria-valuenow="done.length"
+        aria-valuemin="0"
+        :aria-valuemax="items.length"
+        :aria-label="`已完成 ${done.length} / ${items.length} 项待办`"
+      >
+        <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true">
+          <circle class="ring__bg" cx="13" cy="13" :r="RING_R" />
+          <circle
+            class="ring__fg"
+            cx="13"
+            cy="13"
+            :r="RING_R"
+            :stroke-dasharray="RING_C"
+            :stroke-dashoffset="ringOffset"
+          />
+          <path class="ring__check" d="M8.8 13.3l2.8 2.8 5.6-6.2" />
+        </svg>
+      </div>
     </div>
     <p class="caption intro">
       要持续去做的事记在这里，做完打个勾。在聊天里说「帮我记一下要写大物实验报告」「我还有哪些没做」也行；有截止时间的事快到了还没做完，{{ name }}会来问问你。
@@ -185,19 +238,24 @@ function soon(t: Todo) {
 
     <div v-if="done.length" class="done">
       <div class="done__head">
-        <button type="button" class="link caption" @click="showDone = !showDone">{{ showDone ? '收起' : '查看' }}做完的（{{ done.length }}）</button>
+        <button type="button" class="caption done__toggle" :aria-expanded="showDone" @click="showDone = !showDone">
+          <span>{{ showDone ? '收起' : '查看' }}做完的（<RollingNumber :value="done.length" />）</span>
+          <Icon name="chevron" :size="12" class="done__chev" :class="{ 'is-open': showDone }" />
+        </button>
         <button v-if="showDone" type="button" class="link caption" @click="clearDone">全部删掉</button>
       </div>
-      <TransitionGroup v-if="showDone" tag="ul" name="list" class="todo-list">
-        <li v-for="t in done" :key="t.id" class="todo is-done">
-          <button type="button" class="check is-on" role="checkbox" :aria-checked="true" :aria-label="`取消完成「${t.title}」`" @click="toggle(t)">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
-          </button>
-          <button type="button" class="todo__main" @click="openEdit(t)">
-            <span class="todo__title">{{ t.title }}</span>
-          </button>
-        </li>
-      </TransitionGroup>
+      <Collapse :open="showDone">
+        <TransitionGroup tag="ul" name="list" class="todo-list">
+          <li v-for="t in done" :key="t.id" class="todo is-done">
+            <button type="button" class="check is-on" role="checkbox" :aria-checked="true" :aria-label="`取消完成「${t.title}」`" @click="toggle(t)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
+            </button>
+            <button type="button" class="todo__main" @click="openEdit(t)">
+              <span class="todo__title">{{ t.title }}</span>
+            </button>
+          </li>
+        </TransitionGroup>
+      </Collapse>
     </div>
 
     <Modal :open="editing" title="修改待办" @close="editing = false">
@@ -231,8 +289,31 @@ function soon(t: Todo) {
 
 <style scoped>
 .panel { border: 0; border-radius: var(--radius-xxl); }
-.head { display: flex; align-items: baseline; gap: 10px; }
-h2 { margin: 0 0 6px; font-family: var(--font-sans); font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.head__title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+.head__count { transition: color .2s ease; }
+.head__count.is-complete { color: var(--color-accent-active); font-weight: 500; }
+.ring {
+  flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center;
+  border-radius: 50%; transition: background-color 280ms var(--ease-spring), transform 280ms var(--ease-bounce);
+}
+.ring.is-complete { background: var(--color-accent); transform: scale(1.06); }
+.ring svg { display: block; overflow: visible; }
+.ring__bg { fill: none; stroke: rgba(20, 20, 19, .1); stroke-width: 2.2; }
+.ring__fg {
+  fill: none; stroke: var(--color-accent); stroke-width: 2.4; stroke-linecap: round;
+  transform: rotate(-90deg); transform-origin: 13px 13px;
+  transition: stroke-dashoffset 420ms var(--ease-spring), opacity 200ms ease;
+}
+.ring.is-complete .ring__bg,
+.ring.is-complete .ring__fg { opacity: 0; }
+.ring__check {
+  fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 18; stroke-dashoffset: 18; opacity: 0;
+  transition: stroke-dashoffset 320ms var(--ease-spring) 80ms, opacity 160ms ease 60ms;
+}
+.ring.is-complete .ring__check { stroke-dashoffset: 0; opacity: 1; }
+h2 { margin: 0; font-family: var(--font-sans); font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
 .intro { margin: 0 0 16px; line-height: 1.65; }
 .quick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .quick__title { flex: 1 1 200px; min-width: 0; }
@@ -250,9 +331,11 @@ h2 { margin: 0 0 6px; font-family: var(--font-sans); font-size: 20px; font-weigh
   border: 2px solid var(--md-outline-variant); border-radius: 50%; background: var(--md-surface-container-lowest);
   transition: background-color .18s ease, border-color .18s ease, transform .18s var(--md-ease);
 }
-.check:hover { border-color: var(--color-accent); transform: scale(1.06); }
-.check.is-on, .check[aria-checked='true'] { border-color: var(--color-accent); background: var(--color-accent); }
+.check:hover { border-color: var(--color-accent); transform: scale(1.08); }
+.check:active { transform: scale(.92); }
+.check.is-on, .check[aria-checked='true'] { border-color: var(--color-accent); background: var(--color-accent); transform: scale(1); }
 .check svg { width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.check svg path { stroke-dasharray: 18; stroke-dashoffset: 0; transition: stroke-dashoffset 240ms var(--ease-spring); }
 .todo__main { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .todo__title { color: var(--color-ink); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .todo__meta { display: flex; gap: 8px; min-width: 0; }
@@ -263,7 +346,11 @@ h2 { margin: 0 0 6px; font-family: var(--font-sans); font-size: 20px; font-weigh
 .is-done .todo__title { color: var(--color-text-secondary); text-decoration: line-through; }
 .empty { margin: 16px 0 0; }
 .done { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .06)); }
-.done__head { display: flex; justify-content: space-between; }
+.done__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.done__toggle { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; transition: color .16s ease; }
+.done__toggle:hover { color: var(--color-ink); }
+.done__chev { transition: transform 220ms var(--ease-spring); color: var(--color-muted); }
+.done__chev.is-open { transform: rotate(90deg); }
 .link { padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 .btn-sm { min-height: 30px; padding: 0 12px; }
 .inline { display: flex; gap: 8px; align-items: center; }

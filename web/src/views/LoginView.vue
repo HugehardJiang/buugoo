@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '../Icon.vue'
 import { api, ApiError } from '../api'
 import { applySession, session } from '../session'
+import Collapse from '../components/Collapse.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -20,6 +21,7 @@ const password = ref('')
 const displayName = ref('')
 const inviteCode = ref(typeof route.query.invite === 'string' ? route.query.invite : '')
 const error = ref('')
+const errorSeq = ref(0)
 const busy = ref(false)
 
 if ((inviteCode.value || route.query.tab === 'register') && canRegister.value) tab.value = 'register'
@@ -42,6 +44,7 @@ async function submit() {
     router.replace(next)
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '登录没有成功，请再试一次。'
+    errorSeq.value += 1
   } finally {
     busy.value = false
   }
@@ -69,7 +72,9 @@ async function submit() {
         <strong>{{ siteName }}</strong>
       </div>
 
-      <h1 class="auth-title">{{ tab === 'login' ? '欢迎回来' : '认识一下' }}</h1>
+      <Transition name="morph" mode="out-in">
+        <h1 :key="tab" class="auth-title">{{ tab === 'login' ? '欢迎回来' : '认识一下' }}</h1>
+      </Transition>
       <p class="muted lede">记得你说过的事，也会在合适的时候问候你。</p>
 
       <form class="auth-card" @submit.prevent="submit">
@@ -82,11 +87,13 @@ async function submit() {
           <label class="field__label" for="username">用户名</label>
           <input id="username" v-model="username" class="text-input" autocomplete="username" required />
         </div>
-        <div v-if="tab === 'register'" class="field">
-          <label class="field__label" for="display">怎么称呼你</label>
-          <input id="display" v-model="displayName" class="text-input" maxlength="32" />
-          <p class="field__hint">可以不填，{{ siteName }}会用这个名字称呼你。</p>
-        </div>
+        <Collapse :open="tab === 'register'">
+          <div class="field">
+            <label class="field__label" for="display">怎么称呼你</label>
+            <input id="display" v-model="displayName" class="text-input" maxlength="32" />
+            <p class="field__hint">可以不填，{{ siteName }}会用这个名字称呼你。</p>
+          </div>
+        </Collapse>
         <div class="field">
           <label class="field__label" for="password">{{ isMulti ? '密码' : '访问密码' }}</label>
           <input
@@ -99,12 +106,14 @@ async function submit() {
           />
           <p v-if="tab === 'register'" class="field__hint">至少 8 位。</p>
         </div>
-        <div v-if="tab === 'register' && needInvite" class="field">
-          <label class="field__label" for="invite">邀请码</label>
-          <input id="invite" v-model="inviteCode" class="text-input" required autocapitalize="characters" />
-        </div>
+        <Collapse :open="tab === 'register' && needInvite">
+          <div class="field">
+            <label class="field__label" for="invite">邀请码</label>
+            <input id="invite" v-model="inviteCode" class="text-input" :required="tab === 'register' && needInvite" autocapitalize="characters" />
+          </div>
+        </Collapse>
 
-        <p v-if="error" class="form-flash form-flash--error" role="alert">{{ error }}</p>
+        <p v-if="error" :key="errorSeq" class="form-flash form-flash--error" role="alert">{{ error }}</p>
         <button class="btn btn-primary btn-lg submit" :disabled="busy">
           {{ busy ? '请稍候' : tab === 'login' ? '进入' : '注册并进入' }}
         </button>
@@ -277,7 +286,7 @@ async function submit() {
   background: rgba(255, 255, 255, .9);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
-  box-shadow: var(--md-elev-3);
+  box-shadow: var(--md-elev-3), 0 0 0 1px rgba(20, 20, 19, .06);
 }
 
 .tabs {
