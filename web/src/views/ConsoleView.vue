@@ -622,10 +622,10 @@ onMounted(() => {
   color: var(--color-ink);
 }
 .toc__item.is-active {
-  background: rgba(255, 255, 255, .92);
+  background: rgba(20, 20, 19, .068);
   color: var(--color-ink);
   font-weight: 600;
-  box-shadow: var(--lg-glass-shadow);
+  box-shadow: none;
 }
 .toc__badge {
   display: inline-flex;
@@ -839,10 +839,10 @@ onMounted(() => {
     color: var(--color-ink);
   }
   .toc__item.is-active {
-    background: rgba(255, 255, 255, .94);
+    background: rgba(20, 20, 19, .068);
     color: var(--color-ink);
     font-weight: 600;
-    box-shadow: var(--lg-glass-shadow);
+    box-shadow: none;
   }
 }
 @media (max-width: 767px) {

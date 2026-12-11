@@ -201,6 +201,7 @@ function inlineInput(ev: ToolEvent) {
   max-width: 100%;
   min-height: 36px;
   padding: 5px 12px 5px 7px;
+  border: 1px solid rgba(20, 20, 19, .055);
   border-radius: 9999px;
   background: var(--md-surface-container-low);
   color: var(--color-text-secondary);
@@ -243,7 +244,7 @@ function inlineInput(ev: ToolEvent) {
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-width: min(680px, 100%); min-width: 0;
   margin: 0 0 12px; padding: 6px; list-style: none;
-  border: 0; border-radius: 20px; background: var(--md-surface-container-low);
+  border: 1px solid rgba(20, 20, 19, .055); border-radius: 20px; background: var(--md-surface-container-low);
 }
 .steps--nested {
   margin: 8px 0 0;
@@ -256,7 +257,7 @@ function inlineInput(ev: ToolEvent) {
   z-index: 0;
   pointer-events: none;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(251, 250, 246, 0.68);
   box-shadow: var(--shadow-crisp, 0 1px 2px rgba(20, 20, 19, .05), 0 0 0 1px rgba(20, 20, 19, .06));
 }
 .steps__roving.is-ready {

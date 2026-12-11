@@ -1141,8 +1141,8 @@ onBeforeUnmount(() => {
   height: 26px;
   padding: 0 12px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 0 0 0.5px rgba(20, 20, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  background: rgba(20, 20, 19, 0.048);
+  box-shadow: none;
   color: var(--color-ink);
   font-size: 12.5px;
   font-weight: 500;
@@ -1184,8 +1184,8 @@ onBeforeUnmount(() => {
   height: 28px;
   padding: 0 12px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 0 0 0.5px rgba(20, 20, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  background: rgba(20, 20, 19, 0.048);
+  box-shadow: none;
   color: var(--color-text-secondary);
   font-size: 13px;
   text-decoration: none;
@@ -1390,8 +1390,8 @@ onBeforeUnmount(() => {
 }
 .toc-item.is-active {
   border-left-color: var(--dm-accent, var(--color-accent));
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: var(--lg-glass-shadow);
+  background: rgba(91, 122, 74, 0.09);
+  box-shadow: none;
   color: var(--color-ink);
   font-weight: 600;
 }

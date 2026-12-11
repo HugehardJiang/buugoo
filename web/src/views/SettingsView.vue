@@ -319,7 +319,7 @@ function pick(id: string) {
 .settings__tab:hover { background: var(--md-state-hover); color: var(--color-ink); }
 .settings__tab:hover :deep(svg) { color: var(--color-ink); }
 .settings__tab.is-active {
-  background: rgba(255, 255, 255, .92); color: var(--color-ink); font-weight: 600; box-shadow: var(--lg-glass-shadow);
+  background: rgba(20, 20, 19, .068); color: var(--color-ink); font-weight: 600; box-shadow: none;
 }
 .settings__tab.is-active :deep(svg) { color: var(--color-accent-active); }
 .settings__none { margin: 6px 16px; }
@@ -354,7 +354,7 @@ function pick(id: string) {
     border-radius: 9999px; background: var(--md-surface-container-low); font-size: 13.5px; white-space: nowrap; box-shadow: none;
   }
   .settings__tab.is-active {
-    background: rgba(255, 255, 255, .94); color: var(--color-ink); font-weight: 600; box-shadow: var(--lg-glass-shadow);
+    background: rgba(20, 20, 19, .068); color: var(--color-ink); font-weight: 600; box-shadow: none;
   }
   .settings__tab :deep(svg) { display: none; }
 }

@@ -86,21 +86,21 @@ export type MountLayerOptions = {
   optics?: GlassOptics
 }
 
-// 与官方 GlassCard / GlassDialog 一致的精确光学参数（纯白暖通透玻璃基底，边界克制清晰）。
+// 与官方 GlassCard / GlassDialog 一致的精确光学参数（暖象牙通透玻璃基底，边界克制清晰）。
 export const CARD_OPTICS: GlassOptics = {
-  tintColor: '#ffffff',
+  tintColor: '#fbfaf6',
   bendMode: 'radial',
   borderColor: '#141413',
-  borderAlpha: 0.1,
+  borderAlpha: 0.085,
   borderWidth: 0.5,
   outlineColor: '#000000',
   outlineAlpha: 0,
   outlineWidth: 0.1,
   frostMix: 1,
   frostEdge: 1,
-  saturation: 1.5,
+  saturation: 1.45,
   refraction: 1,
-  bendDepth: 0.7,
+  bendDepth: 0.65,
   bendCurve: 12,
   dispersion: 0,
   magnify: 0,
@@ -110,7 +110,7 @@ export const CARD_OPTICS: GlassOptics = {
 }
 
 export const CLEAR_OPTICS: GlassOptics = {
-  tintColor: '#ffffff',
+  tintColor: '#fbfaf6',
   borderColor: '#141413',
   borderAlpha: 0.08,
   borderWidth: 0.4,
@@ -118,40 +118,42 @@ export const CLEAR_OPTICS: GlassOptics = {
 
 // 与官方 GlassButton 主行动按钮匹配：利落微棱边与收敛高度投影，拒绝厚重拟物气泡感。
 export const PRIMARY_OPTICS: GlassOptics = {
-  bevel: 0.65,
-  rim: 0.82,
-  shadow: 0.42,
-  shadowSoftness: 0.72,
-  shadowOffset: 0.46,
+  bevel: 0.48,
+  rim: 0.62,
+  shadow: 0.24,
+  shadowSoftness: 0.6,
+  shadowOffset: 0.3,
 }
 
-// 次级/描边按钮过纯平画布时使用通透瓷白微边 + 轻量阴影。
+// 次级/描边按钮融入暖纸画布：极克制微边与微弱着地感，绝不浮成冷白贴纸。
 export const SECONDARY_OPTICS: GlassOptics = {
   borderColor: '#141413',
-  borderAlpha: 0.08,
+  borderAlpha: 0.085,
   borderWidth: 0.45,
-  bevel: 0.55,
-  rim: 0.72,
-  shadow: 0.22,
-  shadowSoftness: 0.6,
-  shadowOffset: 0.32,
+  bevel: 0.3,
+  rim: 0.38,
+  inner: 0.26,
+  fresnel: 0.36,
+  shadow: 0.05,
+  shadowSoftness: 0.5,
+  shadowOffset: 0.16,
 }
 
-// 统一合并工具条（GlassButtonGroup）：洁净瓷白玻璃体 + 极简贴边投影。
+// 统一合并工具条（GlassButtonGroup）：柔和暖石轻量玻璃体，无重影无塑料棱边。
 export const GROUP_OPTICS: GlassOptics = {
   borderColor: '#141413',
   borderAlpha: 0.08,
   borderWidth: 0.45,
-  bevel: 0.52,
-  rim: 0.68,
-  shadow: 0.22,
-  shadowSoftness: 0.58,
-  shadowOffset: 0.32,
+  bevel: 0.28,
+  rim: 0.34,
+  inner: 0.24,
+  fresnel: 0.34,
+  shadow: 0,
 }
 
 // 悬浮弹出菜单与选择器浮层光学参数。
 export const POPOVER_OPTICS: GlassOptics = {
-  tintColor: '#ffffff',
+  tintColor: '#fbfaf6',
   bendMode: 'radial',
   borderColor: '#141413',
   borderAlpha: 0.09,
@@ -191,7 +193,7 @@ export const DARK_PILL_OPTICS: GlassOptics = {
 
 // 与官方 GlassToast 匹配的轻透磨砂液态玻璃光学参数（显式锚定浅底，高可读性）。
 export const TOAST_OPTICS: GlassOptics = {
-  tintColor: '#ffffff',
+  tintColor: '#fbfaf6',
   bendMode: 'radial',
   borderColor: '#141413',
   borderAlpha: 0.08,

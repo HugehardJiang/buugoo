@@ -775,7 +775,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  border: 1px solid rgba(255, 255, 255, .82);
+  border: 1px solid rgba(20, 20, 19, .07);
   border-radius: 24px;
   background: var(--lg-surface);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);

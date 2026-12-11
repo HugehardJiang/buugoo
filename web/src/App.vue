@@ -390,9 +390,9 @@ onBeforeUnmount(() => {
 .side {
   display: flex; width: 262px; flex: 0 0 262px; flex-direction: column; min-height: 0;
   border-right: 1px solid rgba(20, 20, 19, .065);
-  background: rgba(255, 255, 255, .56);
-  -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
-  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .78);
+  background: rgba(241, 239, 231, .76);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
+  box-shadow: none;
   transition: width .24s var(--md-ease), flex-basis .24s var(--md-ease);
 }
 .side.is-collapsed { width: 64px; flex-basis: 64px; }
@@ -416,8 +416,8 @@ onBeforeUnmount(() => {
 .side__nav { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 2px 10px 6px; }
 .side__indicator {
   position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
-  border-radius: 9999px; background: rgba(255, 255, 255, .92);
-  box-shadow: var(--lg-glass-shadow);
+  border-radius: 9999px; background: rgba(20, 20, 19, .068);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36);
 }
 .side__indicator.is-ready {
   transition:
@@ -437,8 +437,8 @@ onBeforeUnmount(() => {
 .side__item--new { color: var(--color-ink); font-weight: 500; }
 .side__item:hover { background: var(--md-state-hover); color: var(--color-ink); }
 .side__item.is-active {
-  background: rgba(255, 255, 255, .92); color: var(--color-ink); font-weight: 600;
-  box-shadow: var(--lg-glass-shadow);
+  background: rgba(20, 20, 19, .068); color: var(--color-ink); font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36);
 }
 .side__item.is-active .side__ico {
   color: var(--color-accent-active);
@@ -467,7 +467,7 @@ onBeforeUnmount(() => {
 /* M3 填充胶囊搜索框 */
 .side__search {
   display: flex; align-items: center; gap: 8px; height: 36px; margin: 2px 0 8px; padding: 0 12px;
-  border: 0; border-radius: 9999px; background: rgba(255, 255, 255, .68); color: var(--color-muted);
+  border: 0; border-radius: 9999px; background: rgba(20, 20, 19, .045); color: var(--color-muted);
   box-shadow: var(--lg-well-shadow);
   transition: box-shadow .18s var(--md-ease), background-color .18s ease, color .18s ease;
 }
@@ -494,8 +494,8 @@ onBeforeUnmount(() => {
 }
 .side__conv:hover { background: var(--md-state-hover); }
 .side__conv.is-active {
-  background: rgba(255, 255, 255, .92); color: var(--color-ink); font-weight: 600;
-  box-shadow: var(--lg-glass-shadow);
+  background: rgba(20, 20, 19, .068); color: var(--color-ink); font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36);
 }
 .side__tag {
   display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 9999px;
@@ -516,8 +516,8 @@ onBeforeUnmount(() => {
 }
 .side__me:hover { background: var(--md-state-hover); }
 .side__me.is-active {
-  background: rgba(255, 255, 255, .92); color: var(--color-ink);
-  box-shadow: var(--lg-glass-shadow);
+  background: rgba(20, 20, 19, .068); color: var(--color-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36);
 }
 .side.is-collapsed .side__me { flex: 0 0 auto; padding: 5px; }
 .side__me-text { display: grid; min-width: 0; line-height: 1.25; }
@@ -528,16 +528,16 @@ onBeforeUnmount(() => {
 /* 手机和窄屏：M3 Modal Navigation Drawer（右侧大圆角，无框悬浮圆钮打开） */
 .nav-toggle {
   position: fixed; top: 9px; left: 10px; z-index: 20; display: inline-grid; place-items: center; width: 36px; height: 36px;
-  border-radius: 9999px; border: 0; background: rgba(255, 255, 255, .86);
+  border-radius: 9999px; border: 0; background: rgba(241, 239, 231, .86);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--color-ink);
-  box-shadow: var(--lg-glass-shadow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .52), 0 0 0 .5px rgba(20, 20, 19, .08);
   transition: background-color .16s ease, box-shadow .16s ease;
 }
 .nav-toggle:hover { background: var(--md-surface-container-high); box-shadow: var(--md-elev-2); }
 .nav-toggle:active { background: var(--md-state-pressed); }
 .side.is-drawer {
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: min(296px, 84vw); flex: none;
-  background: rgba(255, 255, 255, .84);
+  background: rgba(246, 245, 240, .94);
   border-right: 0; border-radius: 0 28px 28px 0; box-shadow: none;
   padding-bottom: env(safe-area-inset-bottom);
   transform: translateX(-102%); transition: transform .28s var(--md-ease), box-shadow .28s ease;

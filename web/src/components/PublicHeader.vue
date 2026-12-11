@@ -645,8 +645,8 @@ onBeforeUnmount(() => {
   left: 0;
   height: 34px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: var(--lg-glass-shadow);
+  background: rgba(20, 20, 19, 0.065);
+  box-shadow: none;
   pointer-events: none;
   z-index: 0;
 }
@@ -737,14 +737,14 @@ onBeforeUnmount(() => {
 }
 
 .dm-pill--glass {
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(235, 232, 223, 0.66);
   color: var(--color-ink);
   box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.1);
 }
 
 .dm-pill--glass:hover {
-  background: #ffffff;
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.22);
+  background: rgba(228, 224, 213, 0.86);
+  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.2);
 }
 
 /* 移动端毛玻璃抽屉 */

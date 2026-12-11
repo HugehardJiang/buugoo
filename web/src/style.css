@@ -3,24 +3,24 @@
 @import './tokens.css';
 
 :root {
-  /* Liquid Glass 统一水晶玻璃表面体系（保留布谷暖纸底、墨黑与橄榄绿品牌色） */
-  --lg-canvas: #f7f6f1;
-  --lg-surface: rgba(255, 255, 255, .74);
-  --lg-surface-strong: rgba(255, 255, 255, .88);
+  /* Liquid Glass 统一暖石玻璃表面体系（与布谷暖纸底同源同色温，墨黑与橄榄绿品牌色） */
+  --lg-canvas: #f6f5f0;
+  --lg-surface: rgba(251, 250, 246, .82);
+  --lg-surface-strong: rgba(252, 251, 247, .94);
   --lg-well: rgba(20, 20, 19, .042);
   --lg-well-hover: rgba(20, 20, 19, .068);
   --lg-rim: rgba(20, 20, 19, .075);
-  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, .92);
-  --lg-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, .92), 0 0 0 .5px rgba(20, 20, 19, .075), 0 4px 18px rgba(20, 20, 19, .045);
-  --lg-well-shadow: inset 0 1px 2px rgba(20, 20, 19, .045), 0 1px 0 rgba(255, 255, 255, .84);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, .72);
+  --lg-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 0 0 .5px rgba(20, 20, 19, .075), 0 2px 10px rgba(20, 20, 19, .03);
+  --lg-well-shadow: inset 0 1px 2px rgba(20, 20, 19, .045), 0 1px 0 rgba(255, 255, 255, .64);
 
-  /* 语义表面容器层级（由全站 45+ 组件自动继承的半透明磨砂玻璃层级） */
-  --md-surface: #f7f6f1;
-  --md-surface-container-lowest: rgba(255, 255, 255, .88);
-  --md-surface-container-low: rgba(255, 255, 255, .66);
-  --md-surface-container: rgba(20, 20, 19, .045);
-  --md-surface-container-high: rgba(20, 20, 19, .075);
-  --md-surface-container-highest: rgba(20, 20, 19, .11);
+  /* 语义表面容器层级（静默低对比容器保持柔和暖石微凹底，不与主操作争抢前景） */
+  --md-surface: #f6f5f0;
+  --md-surface-container-lowest: rgba(251, 250, 246, .92);
+  --md-surface-container-low: rgba(20, 20, 19, .038);
+  --md-surface-container: rgba(20, 20, 19, .058);
+  --md-surface-container-high: rgba(20, 20, 19, .085);
+  --md-surface-container-highest: rgba(20, 20, 19, .12);
 
   /* 品牌调性容器（通透橄榄绿玻璃微染） */
   --md-primary-container: rgba(91, 122, 74, .13);
@@ -45,7 +45,7 @@
   --color-card: var(--lg-surface);
   --color-card-strong: var(--lg-surface-strong);
   --radius-card: 24px;
-  --color-side: rgba(255, 255, 255, .56);
+  --color-side: rgba(241, 239, 231, .76);
   --color-hairline-subtle: rgba(20, 20, 19, .075);
   --motion-fast: 180ms;
   --motion-page: 320ms;
@@ -86,12 +86,12 @@ h1, h2, h3 {
 .caption { color: var(--color-muted); font-size: 12px; line-height: 1.58; }
 code { font-family: var(--font-mono); font-size: 12px; }
 
-/* Buttons（Material Design 3：无框调性按钮 / 实心 Filled / 描边 Outlined / 幽灵 Text） */
+/* Buttons（暖纸同源轻透玻璃：次级保持低调融纸感，主按钮墨色聚焦） */
 .btn {
   display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; padding: 0 18px;
-  border: 0; border-radius: 9999px; background: rgba(255, 255, 255, .9);
+  border: 0; border-radius: 9999px; background: rgba(232, 229, 219, .66);
   color: var(--color-ink); font-size: 13.5px; font-weight: 500; letter-spacing: -.01em; line-height: 1; white-space: nowrap;
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, .08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .52), 0 0 0 .5px rgba(20, 20, 19, .08);
   transition:
     background-color 180ms var(--md-ease),
     color 180ms ease,
@@ -99,7 +99,10 @@ code { font-family: var(--font-mono); font-size: 12px; }
     border-color 180ms ease,
     transform 180ms var(--md-ease);
 }
-.btn:hover:not(:disabled) { background: #ffffff; box-shadow: var(--md-elev-1), 0 0 0 1px rgba(20, 20, 19, .14); }
+.btn:hover:not(:disabled) {
+  background: rgba(226, 222, 210, .86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 0 0 .5px rgba(20, 20, 19, .13);
+}
 .btn:active:not(:disabled) { transform: scale(.975); }
 .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; box-shadow: none; }
 .btn-primary { background: var(--color-ink); color: var(--color-on-dark); box-shadow: none; }
@@ -114,14 +117,14 @@ code { font-family: var(--font-mono); font-size: 12px; }
 .btn-danger-lite:hover:not(:disabled) { background: var(--color-danger); color: #fff; box-shadow: var(--md-elev-1); }
 .btn-lg { min-height: 44px; padding: 0 24px; font-size: 14.5px; }
 .btn-sm { min-height: 32px; padding: 0 13px; font-size: 12.5px; }
-.btn-outline { border: 1px solid rgba(20, 20, 19, .14); background: rgba(255, 255, 255, .92); color: var(--color-ink); box-shadow: none; }
-.btn-outline:hover:not(:disabled) { border-color: rgba(20, 20, 19, .26); background: #ffffff; box-shadow: var(--md-elev-1); }
+.btn-outline { border: 1px solid rgba(20, 20, 19, .12); background: rgba(246, 245, 240, .62); color: var(--color-ink); box-shadow: none; }
+.btn-outline:hover:not(:disabled) { border-color: rgba(20, 20, 19, .22); background: rgba(235, 232, 223, .72); box-shadow: none; }
 
-/* 组合玻璃工具栏（GlassButtonGroup）：相关操作共享一体瓷白玻璃条，不堆叠多个重阴影小药丸 */
+/* 组合玻璃工具栏（GlassButtonGroup）：与暖纸背景融为一体的轻透暖石条，无重影无冷白贴纸 */
 .glass-group {
   display: inline-flex; align-items: center; height: 34px; padding: 2px; border-radius: 9999px;
-  background: rgba(255, 255, 255, .92); border: 1px solid rgba(20, 20, 19, .08);
-  box-shadow: 0 2px 10px rgba(20, 20, 19, .05);
+  background: rgba(232, 229, 219, .58); border: 1px solid rgba(20, 20, 19, .075);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .52);
 }
 .glass-group__item {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; padding: 0 11px;
@@ -146,15 +149,15 @@ code { font-family: var(--font-mono); font-size: 12px; }
 .field__hint { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.55; }
 .text-input, .textarea {
   width: 100%; min-width: 0; min-height: 40px; padding: 8px 13px; border: 1px solid rgba(20, 20, 19, .09);
-  border-radius: 12px; outline: 0; background: rgba(255, 255, 255, .74); color: var(--color-ink);
+  border-radius: 12px; outline: 0; background: rgba(251, 250, 246, .76); color: var(--color-ink);
   box-shadow: var(--lg-well-shadow);
   font-size: 14px; line-height: 1.45;
   transition: border-color .18s var(--md-ease), box-shadow .18s var(--md-ease), background-color .18s ease;
 }
 .textarea { min-height: 104px; resize: vertical; }
-.text-input:hover, .textarea:hover { border-color: rgba(20, 20, 19, .18); background: rgba(255, 255, 255, .86); }
+.text-input:hover, .textarea:hover { border-color: rgba(20, 20, 19, .18); background: rgba(251, 250, 246, .92); }
 .text-input:focus, .textarea:focus {
-  background: rgba(255, 255, 255, .96); border-color: rgba(91, 122, 74, .52);
+  background: #fdfcf9; border-color: rgba(91, 122, 74, .52);
   box-shadow: 0 0 0 3px rgba(91, 122, 74, .15), 0 2px 10px rgba(20, 20, 19, .04);
 }
 .text-input::placeholder, .textarea::placeholder { color: var(--color-tertiary); }
@@ -162,21 +165,21 @@ select.text-input { appearance: auto; }
 .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 @media (max-width: 767px) { .form-row { grid-template-columns: 1fr; } }
 
-/* Chips（通透微高光胶囊） */
+/* Chips（温和低噪微石胶囊） */
 .badge-pill {
   display: inline-flex; align-items: center; min-height: 26px; padding: 0 11px; border: 1px solid rgba(20, 20, 19, .06);
-  border-radius: var(--radius-pill); background: rgba(255, 255, 255, .72); color: var(--color-text-secondary);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72); font-size: 12px; font-weight: 500; white-space: nowrap;
+  border-radius: var(--radius-pill); background: rgba(20, 20, 19, .042); color: var(--color-text-secondary);
+  box-shadow: none; font-size: 12px; font-weight: 500; white-space: nowrap;
 }
 .chip-note {
   display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 1px solid rgba(91, 122, 74, .14);
   border-radius: var(--radius-pill); background: var(--md-primary-container); color: var(--md-on-primary-container);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  box-shadow: none; font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
 .chip-meta {
   display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid rgba(20, 20, 19, .06);
-  border-radius: var(--radius-pill); background: rgba(255, 255, 255, .64); color: var(--color-text-secondary);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7); font-size: 13px; white-space: nowrap;
+  border-radius: var(--radius-pill); background: rgba(20, 20, 19, .042); color: var(--color-text-secondary);
+  box-shadow: none; font-size: 13px; white-space: nowrap;
 }
 
 /* 可点击胶囊与卡片的平滑 GPU 过渡与轻按微动效 */
@@ -211,7 +214,7 @@ button.card:active, a.card:active, .card[role="button"]:active {
   content: ''; position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
   width: var(--seg-w, 0px); height: var(--seg-h, 0px); opacity: var(--seg-on, 0);
   transform: translate3d(var(--seg-x, 0px), var(--seg-y, 0px), 0);
-  border-radius: 9999px; background: rgba(255, 255, 255, .94); box-shadow: var(--shadow-thumb);
+  border-radius: 9999px; background: rgba(252, 251, 247, .94); box-shadow: var(--shadow-thumb);
 }
 .type-switch.is-ready::before {
   transition: transform 300ms var(--ease-spring), width 300ms var(--ease-spring), height 240ms var(--ease-spring), opacity 180ms ease;
@@ -254,10 +257,10 @@ button.card:active, a.card:active, .card[role="button"]:active {
   box-shadow: 0 1px 3px rgba(20, 20, 19, .2);
 }
 
-/* Panels（半透明通透玻璃面板：白亮顶高光 + 极轻轮廓 + 毛玻璃透景） */
+/* Panels（半透明暖象牙玻璃面板：克制细暖边 + 轻透磨玻璃） */
 .panel {
-  border: 1px solid rgba(255, 255, 255, .8); border-radius: var(--radius-card);
-  background: var(--lg-surface); -webkit-backdrop-filter: blur(20px) saturate(1.45); backdrop-filter: blur(20px) saturate(1.45);
+  border: 1px solid rgba(20, 20, 19, .07); border-radius: var(--radius-card);
+  background: var(--lg-surface); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
   box-shadow: var(--lg-glass-shadow);
 }
 .panel--inset { padding: 20px 24px 20px; }
@@ -762,7 +765,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
   transform: none !important;
 }
 [data-glass-host][data-glass-card][data-glass-ready] {
-  box-shadow: 0 6px 24px rgba(20, 20, 19, .07), 0 1px 3px rgba(20, 20, 19, .04) !important;
+  box-shadow: 0 4px 16px rgba(20, 20, 19, .045), 0 1px 2px rgba(20, 20, 19, .03) !important;
 }
 .modal[data-glass-card][data-glass-ready],
 .auth-card[data-glass-card][data-glass-ready],
@@ -770,7 +773,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
   box-shadow: 0 18px 48px rgba(20, 20, 19, .14), 0 2px 8px rgba(20, 20, 19, .06) !important;
 }
 [data-glass-card] .btn:not(.btn-ghost) {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .82), 0 0 0 .5px rgba(20, 20, 19, .09), 0 1px 3px rgba(20, 20, 19, .05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 0 0 .5px rgba(20, 20, 19, .09);
 }
 [data-glass-card] .btn-primary,
 [data-glass-card] .btn-danger {
