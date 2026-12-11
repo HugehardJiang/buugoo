@@ -1198,38 +1198,84 @@ onBeforeUnmount(() => {
           <h1 v-if="!isEmpty || isTemp || character" class="conv-title">{{ title }}</h1>
         </div>
         <div v-if="current" class="topbar__actions">
-          <span v-if="currentId > 0" v-show="!isEmpty" class="meter-wrap"><ContextMeter ref="meter" :conversation-id="currentId" :busy="sending" @status="(s) => (compactPending = !!s?.pending)" /></span>
-          <template v-if="isTemp">
-            <button class="btn btn-sm temp-end" :disabled="sending" title="结束并删除这段临时对话" @click="endTemporary">结束<span class="hide-sm">临时对话</span></button>
-          </template>
+          <div v-if="isTemp" class="glass-group" data-glass-group="" role="toolbar" aria-label="临时对话">
+            <button
+              type="button"
+              class="glass-group__item"
+              :disabled="sending"
+              title="结束并删除这段临时对话"
+              @click="endTemporary"
+            >
+              结束<span class="hide-sm">临时对话</span>
+            </button>
+          </div>
           <template v-else>
-            <button
-              class="top-pill"
-              aria-label="开 Cosplay 对话"
-              title="Cosplay：选一张角色卡，让 AI 扮演它"
-              :class="{ 'is-on': !!character }"
-              @click="cosplayOpen = true"
-            >
-              <Icon name="mask" :size="15" />
-              <span class="top-pill__label">Cosplay</span>
-            </button>
-            <button
-              class="top-pill"
-              aria-label="开临时对话"
-              title="临时对话：不保存聊天记录，不写进记忆、不影响心情"
-              @click="startTemporary"
-            >
-              <Icon name="ghost" :size="15" />
-              <span class="top-pill__label">临时对话</span>
-            </button>
+            <div class="glass-group" data-glass-group="" role="toolbar" aria-label="对话模式与上下文">
+              <span v-if="currentId > 0" v-show="!isEmpty" class="meter-wrap">
+                <ContextMeter ref="meter" grouped :conversation-id="currentId" :busy="sending" @status="(s) => (compactPending = !!s?.pending)" />
+              </span>
+              <span v-if="currentId > 0 && !isEmpty" class="glass-group__sep" aria-hidden="true" />
+              <button
+                type="button"
+                class="glass-group__item"
+                aria-label="开 Cosplay 对话"
+                title="Cosplay：选一张角色卡，让 AI 扮演它"
+                :class="{ 'is-on': !!character }"
+                @click="cosplayOpen = true"
+              >
+                <Icon name="mask" :size="15" />
+                <span class="top-pill__label">Cosplay</span>
+              </button>
+              <span class="glass-group__sep" aria-hidden="true" />
+              <button
+                type="button"
+                class="glass-group__item"
+                aria-label="开临时对话"
+                title="临时对话：不保存聊天记录，不写进记忆、不影响心情"
+                @click="startTemporary"
+              >
+                <Icon name="ghost" :size="15" />
+                <span class="top-pill__label">临时对话</span>
+              </button>
+            </div>
             <template v-if="!isEmpty">
-              <button class="top-circle wide-only" aria-label="重命名对话" title="重命名" @click="startRename"><Icon name="edit" :size="15" /></button>
-              <button class="top-circle wide-only" aria-label="删除对话" title="删除" :disabled="sending" @click="deleting = true"><Icon name="trash" :size="15" /></button>
+              <div class="glass-group wide-only" data-glass-group="" role="toolbar" aria-label="对话操作">
+                <button
+                  type="button"
+                  class="glass-group__item glass-group__item--icon"
+                  aria-label="重命名对话"
+                  title="重命名"
+                  @click="startRename"
+                >
+                  <Icon name="edit" :size="15" />
+                </button>
+                <span class="glass-group__sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  class="glass-group__item glass-group__item--icon is-danger"
+                  aria-label="删除对话"
+                  title="删除"
+                  :disabled="sending"
+                  @click="deleting = true"
+                >
+                  <Icon name="trash" :size="15" />
+                </button>
+              </div>
               <!-- 手机上重命名和删除收进「⋯」，给标题留地方 -->
               <div class="more-menu narrow-only">
-                <button class="top-circle" aria-label="更多操作" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen"><Icon name="more" :size="16" /></button>
+                <div class="glass-group" data-glass-group="">
+                  <button
+                    type="button"
+                    class="glass-group__item glass-group__item--icon"
+                    aria-label="更多操作"
+                    :aria-expanded="moreOpen"
+                    @click="moreOpen = !moreOpen"
+                  >
+                    <Icon name="more" :size="16" />
+                  </button>
+                </div>
                 <Transition name="pop">
-                  <div v-if="moreOpen" class="more-menu__panel" role="menu" @click="moreOpen = false">
+                  <div v-if="moreOpen" class="more-menu__panel" data-glass="popover" role="menu" @click="moreOpen = false">
                     <button type="button" role="menuitem" @click="startRename"><Icon name="edit" :size="16" />重命名</button>
                     <button type="button" role="menuitem" class="is-danger" :disabled="sending" @click="deleting = true"><Icon name="trash" :size="16" />删除对话</button>
                   </div>
@@ -1656,7 +1702,7 @@ onBeforeUnmount(() => {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: var(--font-sans); font-size: 16px; font-weight: 500; letter-spacing: -.015em; color: var(--color-ink);
 }
-.topbar__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.topbar__actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .top-pill,
 .top-circle {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px;
@@ -1731,11 +1777,12 @@ onBeforeUnmount(() => {
 @keyframes breathe { 50% { opacity: .45; } }
 .persona-chip {
   display: inline-flex; align-items: center; gap: 8px; height: 36px; margin-top: 12px; padding: 0 6px 0 14px;
-  border: 0; border-radius: 9999px; background: var(--md-surface-container-low);
-  color: var(--color-text-secondary); font-size: 13px;
+  border: 1px solid rgba(255, 255, 255, .82); border-radius: 9999px; background: var(--lg-surface);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: var(--lg-glass-shadow); color: var(--color-text-secondary); font-size: 13px;
   transition: background-color .18s var(--md-ease), box-shadow .18s ease, color .18s ease;
 }
-.persona-chip:hover { background: var(--md-surface-container); box-shadow: var(--md-elev-1); color: var(--color-ink); }
+.persona-chip:hover { background: var(--lg-surface-strong); box-shadow: var(--md-elev-2); color: var(--color-ink); }
 .persona-chip__go {
   padding: 4px 10px; border-radius: 9999px; background: var(--md-primary-container);
   color: var(--md-on-primary-container); font-size: 12px; font-weight: 600;
@@ -1756,12 +1803,14 @@ onBeforeUnmount(() => {
   color: var(--color-danger); font-size: 13px;
 }
 
-/* 消息气泡与清透排版（M3 无框调性气泡） */
+/* 消息气泡与清透排版（晶透玻璃用户气泡 + 无边框自然回复） */
 .msg.user { align-items: flex-end; }
 .msg.user :deep(.att-list) { margin-bottom: 6px; }
-.bubble {
-  max-width: min(600px, 84%); padding: 10px 16px; border: 0;
-  border-radius: 22px 22px 6px 22px; background: var(--md-surface-container);
+.bubble:not(.bubble--bot) {
+  max-width: min(600px, 84%); padding: 10px 16px; border: 1px solid rgba(255, 255, 255, .86);
+  border-radius: 22px 22px 6px 22px; background: rgba(255, 255, 255, .78);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: var(--lg-glass-shadow);
   color: var(--color-ink); font-size: 15px; line-height: 1.62; white-space: pre-wrap; word-break: break-word;
 }
 /* 助手回复排版清透舒展，多条气泡自然分段出现 */
@@ -1769,6 +1818,7 @@ onBeforeUnmount(() => {
 .bubbles:empty { display: none; }
 .bubble--bot {
   max-width: 100%; min-width: 0; padding: 2px 0; border: 0; border-radius: 0; background: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
   color: var(--color-ink); font-size: 15px; line-height: 1.7; white-space: normal;
 }
 .bubble--bot :deep(p) { margin: 0 0 .72em; }
@@ -1843,53 +1893,56 @@ onBeforeUnmount(() => {
 .composer {
   position: relative; z-index: 6; margin-top: -16px;
   padding: 14px 28px calc(14px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(250, 249, 245, 0) 0%, rgba(250, 249, 245, .86) 28%, rgba(250, 249, 245, .98) 100%);
+  background: linear-gradient(180deg, rgba(247, 246, 241, 0) 0%, rgba(247, 246, 241, .84) 28%, rgba(247, 246, 241, .98) 100%);
 }
 .composer__box {
-  display: flex; flex-direction: column; max-width: 800px; margin: 0 auto; padding: 12px 14px 10px 18px;
-  border: 0; border-radius: 24px; background: var(--md-surface-container-lowest);
-  box-shadow: var(--md-elev-2), 0 0 0 1px rgba(20, 20, 19, .05);
+  display: flex; flex-direction: column; max-width: 800px; margin: 0 auto; padding: 14px 14px 11px 18px;
+  border: 1px solid rgba(20, 20, 19, .08); border-radius: 26px; background: rgba(255, 255, 255, .94);
+  box-shadow: 0 6px 24px rgba(20, 20, 19, .07), 0 1px 3px rgba(20, 20, 19, .04);
   transition: box-shadow .22s var(--md-ease), background-color .2s ease;
 }
 .composer__box:focus-within {
-  box-shadow: var(--md-elev-3), 0 0 0 2px rgba(91, 122, 74, .2);
+  box-shadow: 0 10px 30px rgba(20, 20, 19, .1), 0 0 0 2px rgba(91, 122, 74, .2);
 }
 .composer__input {
-  width: 100%; min-height: 36px; max-height: 220px; padding: 2px 4px 8px 0; border: 0; outline: 0; resize: none;
+  width: 100%; min-height: 36px; max-height: 220px; padding: 2px 4px 10px 0; border: 0; outline: 0; resize: none;
   background: transparent; color: var(--color-ink); font-size: 15px; line-height: 1.58;
 }
 .composer__input::placeholder { color: var(--color-tertiary); }
 .composer__bar { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
 .composer__attach {
   display: inline-grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px;
-  border: 0; border-radius: 9999px; background: var(--md-surface-container-low);
+  border: 1px solid rgba(20, 20, 19, .07); border-radius: 9999px; background: rgba(255, 255, 255, .76);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 3px rgba(20, 20, 19, .04);
   color: var(--color-text-secondary);
   transition: background-color .18s ease, color .18s ease, transform .18s var(--md-ease);
 }
-.composer__attach:hover:not(:disabled) { background: var(--md-surface-container); color: var(--color-ink); }
+.composer__attach:hover:not(:disabled) { background: rgba(255, 255, 255, .98); color: var(--color-ink); }
 .composer__attach:active:not(:disabled) { transform: scale(.94); }
-.composer__attach:disabled { opacity: .38; cursor: not-allowed; }
+.composer__attach:disabled { opacity: .42; cursor: not-allowed; }
 .composer__send {
-  display: inline-grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px;
-  border: 0; border-radius: 9999px; background: var(--color-ink); color: #fff;
-  box-shadow: var(--md-elev-1);
-  transition: background-color .18s var(--md-ease), transform .18s var(--md-ease), opacity .18s ease, box-shadow .18s ease;
+  display: inline-grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px;
+  border: 0; border-radius: 9999px; background: linear-gradient(180deg, #272725 0%, #141413 100%); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 2px 8px rgba(20, 20, 19, .18);
+  transition: background-color .18s var(--md-ease), transform .18s var(--md-ease), color .18s ease, box-shadow .18s ease;
 }
-.composer__send:hover:not(:disabled) { background: var(--color-ink-hover); transform: translateY(-1px); box-shadow: var(--md-elev-2); }
+.composer__send:hover:not(:disabled) { background: linear-gradient(180deg, #3a3a37 0%, #1d1d1b 100%); transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), 0 4px 12px rgba(20, 20, 19, .22); }
 .composer__send:active:not(:disabled) { transform: scale(.94); }
-.composer__send:disabled { opacity: .28; cursor: not-allowed; box-shadow: none; }
-.composer__send.is-stop { background: var(--color-ink); }
+.composer__send:disabled { opacity: 1; background: rgba(20, 20, 19, .075); color: rgba(20, 20, 19, .34); cursor: not-allowed; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7); }
+.composer__send.is-stop { background: linear-gradient(180deg, #272725 0%, #141413 100%); }
 .spacer { flex: 1; }
 
-/* 胶囊式模型选择器按钮与三栏 28px 无边框 Elevated 浮层 */
+/* 胶囊式模型选择器按钮与三栏 24px 无边框 Frosted Popover */
 .picker { position: relative; min-width: 0; }
 .picker__chip {
   display: inline-flex; max-width: 300px; height: 34px; align-items: center; gap: 6px; padding: 0 12px 0 10px;
-  border: 0; border-radius: 9999px; background: var(--md-surface-container-low);
+  border: 1px solid rgba(20, 20, 19, .07); border-radius: 9999px; background: rgba(255, 255, 255, .76);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 3px rgba(20, 20, 19, .04);
   color: var(--color-ink); font-size: 13px; font-weight: 500; white-space: nowrap;
-  transition: background-color .18s ease, box-shadow .18s ease;
+  transition: background-color .18s ease, transform .18s var(--md-ease);
 }
-.picker__chip:hover:not(:disabled) { background: var(--md-surface-container); box-shadow: var(--md-elev-1); }
+.picker__chip:hover:not(:disabled) { background: rgba(255, 255, 255, .98); }
+.picker__chip:active:not(:disabled) { transform: scale(.97); }
 .picker__chip:disabled { opacity: .5; cursor: not-allowed; }
 .picker__model { min-width: 0; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
 .picker__think {
@@ -1900,14 +1953,15 @@ onBeforeUnmount(() => {
 .picker__panel {
   position: absolute; left: 0; right: auto; bottom: calc(100% + 10px); z-index: 20; display: flex;
   max-width: min(612px, calc(100vw - 32px));
-  border: 0; border-radius: 28px; background: var(--md-surface-container-lowest);
-  box-shadow: var(--md-elev-3), 0 0 0 1px rgba(20, 20, 19, .06);
+  border: 1px solid rgba(20, 20, 19, .08); border-radius: 24px; background: rgba(255, 255, 255, .94);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45); backdrop-filter: blur(20px) saturate(1.45);
+  box-shadow: 0 18px 48px rgba(20, 20, 19, .14), 0 2px 8px rgba(20, 20, 19, .05);
   overflow: hidden;
 }
 /* 三栏：左边厂商与收藏，中间搜索与模型，右边思考等级 */
 .picker__rail {
   display: flex; flex-direction: column; gap: 4px; padding: 12px 10px;
-  border-right: 0; background: var(--md-surface-container-low);
+  border-right: 1px solid rgba(20, 20, 19, .05); background: rgba(20, 20, 19, .025);
   overflow-x: hidden; overflow-y: auto; scrollbar-width: none; max-height: min(480px, 64vh);
 }
 .picker__rail::-webkit-scrollbar { display: none; }
@@ -1923,7 +1977,7 @@ onBeforeUnmount(() => {
 .picker__main { width: 336px; min-width: 240px; flex: 1 1 auto; padding: 14px; }
 .picker__reason {
   width: 208px; flex: 0 0 208px; padding: 14px 12px;
-  border-left: 0; background: var(--md-surface-container-low);
+  border-left: 1px solid rgba(20, 20, 19, .05); background: rgba(20, 20, 19, .025);
   overflow-y: auto; max-height: min(480px, 64vh);
 }
 .picker__reason-head { margin: 0 6px 10px; color: var(--color-muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
@@ -2065,8 +2119,9 @@ div.picker__opt { cursor: pointer; }
   .wide-only { display: none !important; }
   .narrow-only { display: block; }
   .meter-wrap :deep(.meter__cache) { display: none; }
-  .topbar__actions { gap: 4px; }
-  .top-pill { width: 32px; padding: 0; flex: 0 0 32px; }
+  .topbar__actions { gap: 6px; }
+  .glass-group .glass-group__item { padding: 0 9px; }
+  .glass-group .glass-group__item--icon { width: 30px; padding: 0; }
   .top-pill__label { display: none; }
   .conv-title { font-size: 15px; }
   .thread { padding: 66px var(--mobile-gutter) 16px; }

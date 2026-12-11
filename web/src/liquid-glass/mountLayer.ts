@@ -86,13 +86,13 @@ export type MountLayerOptions = {
   optics?: GlassOptics
 }
 
-// 与官方 GlassCard / GlassDialog 一致的精确光学参数（显式锚定布谷暖白玻璃基底，避免半透明遮罩层导致误判深色模式）。
+// 与官方 GlassCard / GlassDialog 一致的精确光学参数（纯白暖通透玻璃基底，边界克制清晰）。
 export const CARD_OPTICS: GlassOptics = {
-  tintColor: '#faf9f5',
+  tintColor: '#ffffff',
   bendMode: 'radial',
   borderColor: '#141413',
-  borderAlpha: 0.09,
-  borderWidth: 0.4,
+  borderAlpha: 0.1,
+  borderWidth: 0.5,
   outlineColor: '#000000',
   outlineAlpha: 0,
   outlineWidth: 0.1,
@@ -114,6 +114,59 @@ export const CLEAR_OPTICS: GlassOptics = {
   borderColor: '#141413',
   borderAlpha: 0.08,
   borderWidth: 0.4,
+}
+
+// 与官方 GlassButton 主行动按钮匹配：利落微棱边与收敛高度投影，拒绝厚重拟物气泡感。
+export const PRIMARY_OPTICS: GlassOptics = {
+  bevel: 0.65,
+  rim: 0.82,
+  shadow: 0.42,
+  shadowSoftness: 0.72,
+  shadowOffset: 0.46,
+}
+
+// 次级/描边按钮过纯平画布时使用通透瓷白微边 + 轻量阴影。
+export const SECONDARY_OPTICS: GlassOptics = {
+  borderColor: '#141413',
+  borderAlpha: 0.08,
+  borderWidth: 0.45,
+  bevel: 0.55,
+  rim: 0.72,
+  shadow: 0.22,
+  shadowSoftness: 0.6,
+  shadowOffset: 0.32,
+}
+
+// 统一合并工具条（GlassButtonGroup）：洁净瓷白玻璃体 + 极简贴边投影。
+export const GROUP_OPTICS: GlassOptics = {
+  borderColor: '#141413',
+  borderAlpha: 0.08,
+  borderWidth: 0.45,
+  bevel: 0.52,
+  rim: 0.68,
+  shadow: 0.22,
+  shadowSoftness: 0.58,
+  shadowOffset: 0.32,
+}
+
+// 悬浮弹出菜单与选择器浮层光学参数。
+export const POPOVER_OPTICS: GlassOptics = {
+  tintColor: '#ffffff',
+  bendMode: 'radial',
+  borderColor: '#141413',
+  borderAlpha: 0.09,
+  borderWidth: 0.45,
+  frostMix: 0.9,
+  frostEdge: 1.12,
+  saturation: 1.5,
+  refraction: 1,
+  bendDepth: 0.7,
+  bendCurve: 12,
+  dispersion: 0,
+  magnify: 0,
+  light: 0,
+  cursorLight: false,
+  shadow: 0,
 }
 
 // 与官方 GlassToast 匹配的深墨玻璃胶囊光学参数。
@@ -491,6 +544,9 @@ export function mountGlassLayerControl(host: HTMLElement, options: MountLayerOpt
       const strength = Math.max(clamp(o?.light ?? 1, 0, 3), 1e-4)
       const bridge = h * 0.34 * py * smooth(0, 0.15, t) * (1 - smooth(0.8, 1, t))
       const dip = Math.hypot(hy * py, (pullLen * k * px) / 2) - hy * py
+      // 禁用按钮不再投射厚重阴影，避免淡化按钮底下出现脏暗晕。
+      const disabledNow = isDisabled()
+      const shadowScale = disabledNow ? 0 : Math.max(0, o?.shadow ?? 1)
 
       return {
         left: -padX - host.clientLeft,
@@ -515,7 +571,7 @@ export function mountGlassLayerControl(host: HTMLElement, options: MountLayerOpt
             : undefined,
         bevel: (corner === null ? bevel : Math.min(bevel, (radius / unit) * 1.2)) * Math.max(0.05, o?.bevel ?? 1),
         band: corner === null || hasDroplet ? undefined : bevel * 0.35 * Math.max(0.05, o?.bendDepth ?? 1),
-        shadow: (0.12 * lerp(0.55, 1, pc) * Math.max(0, o?.shadow ?? 1)) / strength,
+        shadow: (0.12 * lerp(0.55, 1, pc) * shadowScale) / strength,
         shadowSoftness: 34 * lerp(0.6, 1, pc) * Math.max(0.05, o?.shadowSoftness ?? 1),
         shadowOffset: 22 * lerp(0.5, 1, pc) * Math.max(0, o?.shadowOffset ?? 1),
         shadowFlush: o?.shadowFlush,

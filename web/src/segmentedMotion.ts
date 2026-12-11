@@ -32,7 +32,14 @@ function measureSwitch(el: HTMLElement) {
   const w = active.offsetWidth
   const h = active.offsetHeight
 
+  const prevContainerW = el.dataset.segContainerW
+  const resized = prevContainerW !== undefined && prevContainerW !== String(width)
+  el.dataset.segContainerW = String(width)
   const wasReady = el.classList.contains('is-ready')
+  if (resized && wasReady) {
+    // 视口宽度变化时立即对齐，避免从旧坐标播放滑出边框的位移动画
+    el.classList.remove('is-ready')
+  }
   el.classList.add('has-slider')
   el.style.setProperty('--seg-x', `${x}px`)
   el.style.setProperty('--seg-y', `${y}px`)
@@ -40,7 +47,7 @@ function measureSwitch(el: HTMLElement) {
   el.style.setProperty('--seg-h', `${h}px`)
   el.style.setProperty('--seg-on', '1')
 
-  if (!wasReady) {
+  if (!wasReady || resized) {
     requestAnimationFrame(() => {
       if (el.isConnected && el.style.getPropertyValue('--seg-on') === '1') {
         el.classList.add('is-ready')

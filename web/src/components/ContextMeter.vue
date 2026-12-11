@@ -6,7 +6,7 @@ import { session } from '../session'
 import { toast } from '../toast'
 import Modal from './Modal.vue'
 
-const props = defineProps<{ conversationId: number | null; busy?: boolean }>()
+const props = defineProps<{ conversationId: number | null; busy?: boolean; grouped?: boolean }>()
 const emit = defineEmits<{ status: [s: ContextStatus | null] }>()
 
 const name = computed(() => session.meta?.name ?? '布谷')
@@ -70,7 +70,7 @@ async function compact() {
     v-if="st"
     type="button"
     class="meter"
-    :class="`is-${level}`"
+    :class="[`is-${level}`, { 'meter--grouped': grouped }]"
     :title="`上下文已用约 ${st.percent}%` + (st.cache_rate != null ? `，最近一条回复的缓存命中率 ${st.cache_rate}%` : '')"
     :aria-label="`上下文已用约 ${st.percent}%` + (st.cache_rate != null ? `，缓存命中 ${st.cache_rate}%` : '') + '，查看详情'"
     @click="open = true"
@@ -136,8 +136,16 @@ async function compact() {
   transition: background-color .18s var(--md-ease), color .18s ease, box-shadow .18s ease;
 }
 .meter:hover { background: var(--md-surface-container-high); color: var(--color-ink); box-shadow: var(--md-elev-1); }
-.meter.is-warn { background: rgba(243, 227, 195, .92); }
-.meter.is-full { background: var(--color-danger-tint); color: var(--color-danger); }
+.meter--grouped {
+  height: 30px; padding: 0 10px 0 7px; background: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.meter--grouped:hover { background: rgba(20, 20, 19, .055); box-shadow: none; }
+.meter--grouped.is-warn { background: rgba(243, 227, 195, .65); }
+.meter--grouped.is-full { background: var(--color-danger-tint); }
+.meter.is-warn:not(.meter--grouped) { background: rgba(243, 227, 195, .92); }
+.meter.is-full:not(.meter--grouped) { background: var(--color-danger-tint); color: var(--color-danger); }
+.meter.is-full.meter--grouped { color: var(--color-danger); }
 .meter__pct { letter-spacing: -.01em; }
 .meter__cache {
   margin-left: 2px; padding-left: 8px; border-left: 1px solid rgba(20, 20, 19, .12);

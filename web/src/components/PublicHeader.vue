@@ -480,7 +480,7 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: 70px;
+  height: 66px;
   z-index: 0;
   pointer-events: none;
   isolation: isolate;
@@ -496,9 +496,9 @@ onBeforeUnmount(() => {
   pointer-events: none;
   background: linear-gradient(
     to bottom,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.96) 0%,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.92) 52%,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.78) 76%,
+    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.98) 0%,
+    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.96) 58%,
+    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.86) 82%,
     rgba(var(--dm-canvas-rgb, 250, 249, 245), 0) 100%
   );
   transition: opacity 0.34s var(--md-ease);
@@ -645,8 +645,8 @@ onBeforeUnmount(() => {
   left: 0;
   height: 34px;
   border-radius: 9999px;
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.88);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.11);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--lg-glass-shadow);
   pointer-events: none;
   z-index: 0;
 }
@@ -737,16 +737,14 @@ onBeforeUnmount(() => {
 }
 
 .dm-pill--glass {
-  background: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.9);
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.14);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.1);
 }
 
 .dm-pill--glass:hover {
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.26);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.22);
 }
 
 /* 移动端毛玻璃抽屉 */

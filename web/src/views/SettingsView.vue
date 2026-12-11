@@ -318,8 +318,10 @@ function pick(id: string) {
 .settings__tab :deep(svg) { flex-shrink: 0; color: var(--color-muted); transition: color var(--motion-fast) ease; }
 .settings__tab:hover { background: var(--md-state-hover); color: var(--color-ink); }
 .settings__tab:hover :deep(svg) { color: var(--color-ink); }
-.settings__tab.is-active { background: var(--md-primary-container); color: var(--md-on-primary-container); font-weight: 600; box-shadow: none; }
-.settings__tab.is-active :deep(svg) { color: var(--md-on-primary-container); }
+.settings__tab.is-active {
+  background: rgba(255, 255, 255, .92); color: var(--color-ink); font-weight: 600; box-shadow: var(--lg-glass-shadow);
+}
+.settings__tab.is-active :deep(svg) { color: var(--color-accent-active); }
 .settings__none { margin: 6px 16px; }
 
 /* 右侧内容：直接铺在暖米画布上，现代无衬线标题 + 极细分割线 */
@@ -351,7 +353,9 @@ function pick(id: string) {
     flex-shrink: 0; height: 36px; padding: 0 16px; border: 0;
     border-radius: 9999px; background: var(--md-surface-container-low); font-size: 13.5px; white-space: nowrap; box-shadow: none;
   }
-  .settings__tab.is-active { background: var(--md-primary-container); color: var(--md-on-primary-container); font-weight: 600; box-shadow: none; }
+  .settings__tab.is-active {
+    background: rgba(255, 255, 255, .94); color: var(--color-ink); font-weight: 600; box-shadow: var(--lg-glass-shadow);
+  }
   .settings__tab :deep(svg) { display: none; }
 }
 .panel p { margin: 0; }

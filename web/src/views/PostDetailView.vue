@@ -1141,7 +1141,8 @@ onBeforeUnmount(() => {
   height: 26px;
   padding: 0 12px;
   border-radius: 9999px;
-  background: var(--md-surface-container);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 0 0.5px rgba(20, 20, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   color: var(--color-ink);
   font-size: 12.5px;
   font-weight: 500;
@@ -1183,7 +1184,8 @@ onBeforeUnmount(() => {
   height: 28px;
   padding: 0 12px;
   border-radius: 9999px;
-  background: var(--md-surface-container-low);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 0 0.5px rgba(20, 20, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   color: var(--color-text-secondary);
   font-size: 13px;
   text-decoration: none;
@@ -1313,7 +1315,10 @@ onBeforeUnmount(() => {
   max-height: calc(100vh - 124px);
   padding: 18px 14px 18px 18px;
   border-radius: 22px;
-  background: var(--md-surface-container-low);
+  background: var(--lg-surface);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--lg-glass-shadow);
 }
 .toc-head {
   display: flex;
@@ -1385,7 +1390,8 @@ onBeforeUnmount(() => {
 }
 .toc-item.is-active {
   border-left-color: var(--dm-accent, var(--color-accent));
-  background: rgba(91, 122, 74, 0.1);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: var(--lg-glass-shadow);
   color: var(--color-ink);
   font-weight: 600;
 }
@@ -1402,7 +1408,10 @@ onBeforeUnmount(() => {
   display: none;
   margin-bottom: 24px;
   border-radius: 18px;
-  background: var(--md-surface-container-low);
+  background: var(--lg-surface);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--lg-glass-shadow);
   overflow: hidden;
 }
 .mobile-toc__head {
@@ -1595,7 +1604,10 @@ onBeforeUnmount(() => {
   padding: 16px 22px;
   border-left: 3px solid var(--color-accent);
   border-radius: 0 16px 16px 0;
-  background: var(--color-card);
+  background: var(--lg-surface);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--lg-glass-shadow);
   color: var(--color-text-secondary);
 }
 .article-prose :deep(blockquote p:last-child) {
@@ -1701,7 +1713,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   border: 0;
   border-radius: 24px;
-  background: var(--md-surface-container-low);
+  background: var(--lg-surface);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow: var(--lg-glass-shadow);
   overflow: hidden;
   text-decoration: none;
   color: inherit;
@@ -1819,7 +1834,10 @@ onBeforeUnmount(() => {
   padding: 56px 32px;
   border: 0;
   border-radius: 24px;
-  background: var(--md-surface-container-low);
+  background: var(--lg-surface);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow: var(--lg-glass-shadow);
   text-align: center;
 }
 .state-panel h1 {

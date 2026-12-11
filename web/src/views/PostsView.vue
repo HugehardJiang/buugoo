@@ -775,9 +775,12 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  border: 0;
+  border: 1px solid rgba(255, 255, 255, .82);
   border-radius: 24px;
-  background: var(--md-surface-container-low);
+  background: var(--lg-surface);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--lg-glass-shadow);
   overflow: hidden;
   text-decoration: none;
   color: inherit;
@@ -788,8 +791,8 @@ onBeforeUnmount(() => {
 }
 .post-card:hover {
   transform: translate3d(0, -4px, 0);
-  background: var(--md-surface-container-lowest);
-  box-shadow: var(--md-elev-2);
+  background: var(--lg-surface-strong);
+  box-shadow: inset 0 1px 0 #ffffff, 0 0 0 .5px rgba(20, 20, 19, .09), 0 10px 28px rgba(20, 20, 19, .08);
 }
 .post-card:active {
   transform: translate3d(0, -1px, 0) scale3d(0.992, 0.992, 1);
