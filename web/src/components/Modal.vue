@@ -33,7 +33,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
   <Teleport to="body">
     <Transition name="modal" appear>
       <div v-if="open" class="modal-backdrop" @mousedown.self="emit('close')">
-        <div ref="panel" class="modal" :class="{ 'modal--wide': wide }" role="dialog" aria-modal="true" :aria-label="title">
+        <div ref="panel" class="modal" :class="{ 'modal--wide': wide }" data-glass="card" role="dialog" aria-modal="true" :aria-label="title">
           <header class="modal__header">
             <div class="modal__head-text">
               <h2 class="modal__title">{{ title }}</h2>

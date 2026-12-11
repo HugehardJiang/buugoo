@@ -472,7 +472,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="site" @scroll.passive="onSiteScroll">
-    <div v-if="hasArticleHero" class="read-progress" aria-hidden="true">
+    <div
+      v-if="hasArticleHero"
+      class="read-progress"
+      :class="{ 'is-visible': publicHeaderScrolled }"
+      aria-hidden="true"
+    >
       <span class="read-progress__bar" />
     </div>
 
@@ -646,7 +651,7 @@ onBeforeUnmount(() => {
 
             <!-- 桌面端右侧粘性多级目录 -->
             <aside v-if="hasToc" class="toc-aside" aria-label="文章目录">
-              <div class="toc-card">
+              <div class="toc-card" data-glass="card">
                 <div class="toc-head">
                   <span>文章目录</span>
                   <small>{{ tocItems.length }} 节</small>
@@ -756,7 +761,7 @@ onBeforeUnmount(() => {
         class="toc-sheet-backdrop"
         @click.self="mobileSheetOpen = false"
       >
-        <section class="toc-sheet" role="dialog" aria-modal="true" aria-label="文章目录">
+        <section class="toc-sheet" data-glass="card" role="dialog" aria-modal="true" aria-label="文章目录">
           <div class="toc-sheet__head">
             <div>
               <strong>文章目录</strong>
@@ -795,22 +800,27 @@ onBeforeUnmount(() => {
   color: var(--color-ink);
 }
 
-/* 顶部固定栏下缘阅读进度条（纯 GPU scaleX 合成） */
+/* 顶部极细阅读进度条（贴合视口上缘渐显，避免悬在无边框顶栏下方左侧） */
 .read-progress {
   position: fixed;
-  top: 64px;
+  top: 0;
   left: 0;
   right: 0;
   height: 2px;
-  z-index: 41;
+  z-index: 42;
   pointer-events: none;
   overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+.read-progress.is-visible {
+  opacity: 1;
 }
 .read-progress__bar {
   display: block;
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, var(--dm-accent, var(--color-accent)) 0%, var(--color-ink) 100%);
+  background: linear-gradient(90deg, var(--dm-accent, var(--color-accent)) 0%, rgba(20, 20, 19, 0.72) 100%);
   transform-origin: left center;
   transform: scaleX(var(--read-progress, 0));
   will-change: transform;
@@ -1944,7 +1954,7 @@ onBeforeUnmount(() => {
     background: var(--dm-canvas, var(--color-canvas));
     box-shadow: var(--md-elev-3);
     padding-bottom: max(14px, env(safe-area-inset-bottom));
-    overflow: hidden;
+    overflow: visible;
   }
   .toc-sheet__head {
     display: flex;

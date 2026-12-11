@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
         </RouterLink>
 
         <nav ref="navRef" class="dm-nav" aria-label="主导航">
-          <span class="dm-nav__indicator" :style="indicatorStyle" aria-hidden="true" />
+          <span class="dm-nav__indicator" :style="indicatorStyle" data-glass-highlight aria-hidden="true" />
           <template v-for="(item, idx) in publicHomeConfig.header.nav_links" :key="`nav-${idx}-${item.label}`">
             <button
               v-if="resolvePublicLink(item.url).kind === 'hash'"
@@ -480,26 +480,25 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: 80px;
+  height: 70px;
   z-index: 0;
   pointer-events: none;
+  isolation: isolate;
 }
 
 .dm-header__blur::after {
   content: '';
   position: absolute;
-  top: -16px;
+  top: 0;
   left: 0;
   right: 0;
-  bottom: -10px;
+  bottom: 0;
   pointer-events: none;
-  filter: blur(12px);
   background: linear-gradient(
     to bottom,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 1) 0%,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.85) 20%,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.55) 45%,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.3) 70%,
+    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.96) 0%,
+    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.92) 52%,
+    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.78) 76%,
     rgba(var(--dm-canvas-rgb, 250, 249, 245), 0) 100%
   );
   transition: opacity 0.34s var(--md-ease);
@@ -520,29 +519,29 @@ onBeforeUnmount(() => {
 }
 
 .dm-header__blur-layer--1 {
-  --hb-blur: 4px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, #000 60%, #000 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, #000 60%, #000 80%, transparent 100%);
+  --hb-blur: 3px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 66%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 66%, #000 80%, transparent 100%);
 }
 .dm-header__blur-layer--2 {
-  --hb-blur: 6px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 20%, #000 40%, #000 60%, transparent 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 20%, #000 40%, #000 60%, transparent 80%, transparent 100%);
+  --hb-blur: 7px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 50%, #000 66%, #000 80%, transparent 94%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 50%, #000 66%, #000 80%, transparent 94%, transparent 100%);
 }
 .dm-header__blur-layer--3 {
-  --hb-blur: 10px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 40%, transparent 60%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 40%, transparent 60%, transparent 100%);
+  --hb-blur: 14px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 26%, #000 44%, #000 62%, transparent 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 26%, #000 44%, #000 62%, transparent 80%, transparent 100%);
 }
 .dm-header__blur-layer--4 {
-  --hb-blur: 18px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 40%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 40%, transparent 100%);
+  --hb-blur: 22px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 62%, transparent 100%);
 }
 .dm-header__blur-layer--5 {
-  --hb-blur: 34px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 20%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 20%, transparent 100%);
+  --hb-blur: 30px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 44%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 44%, transparent 100%);
 }
 
 .dm-header--transparent:not(.is-scrolled):not(.is-open) .dm-header__blur::after,
@@ -650,6 +649,9 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.11);
   pointer-events: none;
   z-index: 0;
+}
+.dm-nav[data-glass-moving] .dm-nav__indicator {
+  opacity: 0 !important;
 }
 
 .dm-nav__item {

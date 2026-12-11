@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../Icon.vue'
 import { api, ApiError } from '../api'
 import { applySession, session } from '../session'
 import Collapse from '../components/Collapse.vue'
+import GlassActionButton, { type GlassActionSweep } from '../components/GlassActionButton.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -22,32 +23,51 @@ const displayName = ref('')
 const inviteCode = ref(typeof route.query.invite === 'string' ? route.query.invite : '')
 const error = ref('')
 const errorSeq = ref(0)
-const busy = ref(false)
+const submitBtnRef = ref<InstanceType<typeof GlassActionButton> | null>(null)
+let pendingSession: Awaited<ReturnType<typeof api.login>> | null = null
 
 if ((inviteCode.value || route.query.tab === 'register') && canRegister.value) tab.value = 'register'
 
-async function submit() {
+watch(tab, () => {
   error.value = ''
-  busy.value = true
-  try {
-    const s =
-      tab.value === 'login'
-        ? await api.login(username.value, password.value)
-        : await api.register({
-            username: username.value,
-            password: password.value,
-            display_name: displayName.value,
-            invite_code: inviteCode.value,
-          })
-    applySession(s)
+})
+
+async function performAuth() {
+  error.value = ''
+  pendingSession =
+    tab.value === 'login'
+      ? await api.login(username.value, password.value)
+      : await api.register({
+          username: username.value,
+          password: password.value,
+          display_name: displayName.value,
+          invite_code: inviteCode.value,
+        })
+}
+
+function onAuthError(e: unknown) {
+  pendingSession = null
+  error.value = e instanceof ApiError ? e.message : '登录没有成功，请再试一次。'
+  errorSeq.value += 1
+}
+
+const authSweep: GlassActionSweep = {
+  from: 'center',
+  colors: ['#324926', '#5b7a4a', '#8cb276', '#e9f0e2'],
+  tune: { gather: 480, snap: 420 },
+  change: async () => {
+    if (pendingSession) {
+      applySession(pendingSession)
+      pendingSession = null
+    }
     const next = typeof route.query.next === 'string' && route.query.next.startsWith('/') ? route.query.next : '/'
-    router.replace(next)
-  } catch (e) {
-    error.value = e instanceof ApiError ? e.message : '登录没有成功，请再试一次。'
-    errorSeq.value += 1
-  } finally {
-    busy.value = false
-  }
+    await router.replace(next)
+    await nextTick()
+  },
+}
+
+function submit() {
+  void submitBtnRef.value?.trigger()
 }
 </script>
 
@@ -60,7 +80,7 @@ async function submit() {
     </div>
 
     <div v-if="isMulti" class="auth-top">
-      <RouterLink to="/welcome" class="back">
+      <RouterLink to="/welcome" class="back" data-glass="clear">
         <Icon name="chevron" :size="14" class="back__ico" />
         <span>了解{{ siteName }}</span>
       </RouterLink>
@@ -77,7 +97,7 @@ async function submit() {
       </Transition>
       <p class="muted lede">记得你说过的事，也会在合适的时候问候你。</p>
 
-      <form class="auth-card" @submit.prevent="submit">
+      <form class="auth-card" data-glass="card-live" @submit.prevent="submit">
         <div v-if="canRegister" class="type-switch tabs" role="tablist">
           <button type="button" role="tab" :aria-selected="tab === 'login'" :class="{ 'is-active': tab === 'login' }" @click="tab = 'login'">登录</button>
           <button type="button" role="tab" :aria-selected="tab === 'register'" :class="{ 'is-active': tab === 'register' }" @click="tab = 'register'">注册</button>
@@ -114,9 +134,22 @@ async function submit() {
         </Collapse>
 
         <p v-if="error" :key="errorSeq" class="form-flash form-flash--error" role="alert">{{ error }}</p>
-        <button class="btn btn-primary btn-lg submit" :disabled="busy">
-          {{ busy ? '请稍候' : tab === 'login' ? '进入' : '注册并进入' }}
-        </button>
+        <div class="submit-wrap">
+          <GlassActionButton
+            ref="submitBtnRef"
+            class="auth-action-btn"
+            type="submit"
+            material="tinted"
+            size="lg"
+            :label="tab === 'login' ? '登录进入' : '注册并进入'"
+            :pending-label="tab === 'login' ? '正在登录' : '正在注册'"
+            :success-label="tab === 'login' ? '欢迎回来' : '注册成功'"
+            :reset-key="tab"
+            :on-action="performAuth"
+            :on-action-error="onAuthError"
+            :sweep="authSweep"
+          />
+        </div>
       </form>
     </div>
   </main>
@@ -293,9 +326,15 @@ async function submit() {
   margin-bottom: 22px;
 }
 
-.submit {
-  width: 100%;
-  margin-top: 6px;
+.submit-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.auth-action-btn {
+  background: var(--color-ink);
+  color: var(--color-on-dark);
 }
 
 @media (max-width: 640px) {

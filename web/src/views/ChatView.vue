@@ -1432,7 +1432,7 @@ onBeforeUnmount(() => {
             <span class="caption">{{ memoryLabels[character.memory] }}</span>
           </div>
         </Transition>
-        <div class="composer__box" :class="{ 'is-temp': isTemp }">
+        <div class="composer__box" :class="{ 'is-temp': isTemp }" data-glass="card">
           <textarea
             ref="textarea"
             v-model="input"

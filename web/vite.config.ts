@@ -18,6 +18,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           const norm = id.replace(/\\/g, '/')
+          if (norm.includes('/src/liquid-glass/')) {
+            return 'vendor-liquid-glass'
+          }
           if (!norm.includes('/node_modules/')) return
           if (
             norm.includes('/node_modules/vue/') ||
