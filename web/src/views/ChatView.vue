@@ -1810,7 +1810,7 @@ onBeforeUnmount(() => {
   max-width: min(600px, 84%); padding: 10px 16px; border: 1px solid rgba(20, 20, 19, .055);
   border-radius: 22px 22px 6px 22px; background: rgba(233, 230, 220, .78);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .62), inset 1px 0 0 rgba(255, 255, 255, .28), 0 1px 4px rgba(20, 20, 19, .035);
   color: var(--color-ink); font-size: 15px; line-height: 1.62; white-space: pre-wrap; word-break: break-word;
 }
 /* 助手回复排版清透舒展，多条气泡自然分段出现 */
@@ -1896,6 +1896,7 @@ onBeforeUnmount(() => {
   background: linear-gradient(180deg, rgba(246, 245, 240, 0) 0%, rgba(246, 245, 240, .86) 28%, rgba(246, 245, 240, .98) 100%);
 }
 .composer__box {
+  position: relative;
   display: flex; flex-direction: column; max-width: 800px; margin: 0 auto; padding: 14px 14px 11px 18px;
   border: 1px solid rgba(20, 20, 19, .085); border-radius: 26px; background: rgba(252, 251, 247, .9);
   box-shadow: 0 4px 16px rgba(20, 20, 19, .045), 0 1px 2px rgba(20, 20, 19, .03);
@@ -1933,7 +1934,7 @@ onBeforeUnmount(() => {
 .spacer { flex: 1; }
 
 /* 胶囊式模型选择器按钮与三栏 24px 无边框 Frosted Popover */
-.picker { position: relative; min-width: 0; }
+.picker { position: static; min-width: 0; }
 .picker__chip {
   display: inline-flex; max-width: 300px; height: 34px; align-items: center; gap: 6px; padding: 0 12px 0 10px;
   border: 0; border-radius: 9999px; background: rgba(20, 20, 19, .042);
@@ -1951,18 +1952,18 @@ onBeforeUnmount(() => {
 }
 .picker__chev { flex-shrink: 0; color: var(--color-muted); transform: rotate(-90deg); }
 .picker__panel {
-  position: absolute; left: 0; right: auto; bottom: calc(100% + 10px); z-index: 20; display: flex;
+  position: absolute; left: 14px; right: auto; bottom: calc(100% + 10px); z-index: 20; display: flex;
   max-width: min(612px, calc(100vw - 32px));
-  border: 1px solid rgba(20, 20, 19, .08); border-radius: 24px; background: rgba(255, 255, 255, .94);
-  -webkit-backdrop-filter: blur(20px) saturate(1.45); backdrop-filter: blur(20px) saturate(1.45);
+  border: 1px solid rgba(20, 20, 19, .08); border-radius: 24px; background: rgba(251, 250, 246, .94);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35); backdrop-filter: blur(20px) saturate(1.35);
   box-shadow: 0 18px 48px rgba(20, 20, 19, .14), 0 2px 8px rgba(20, 20, 19, .05);
-  overflow: hidden;
+  overflow: visible;
 }
 /* 三栏：左边厂商与收藏，中间搜索与模型，右边思考等级 */
 .picker__rail {
   display: flex; flex-direction: column; gap: 4px; padding: 12px 10px;
-  border-right: 1px solid rgba(20, 20, 19, .05); background: rgba(20, 20, 19, .025);
-  overflow-x: hidden; overflow-y: auto; scrollbar-width: none; max-height: min(480px, 64vh);
+  border-right: 1px solid rgba(20, 20, 19, .05); border-radius: 24px 0 0 24px; background: rgba(20, 20, 19, .025);
+  overflow-x: hidden; overflow-y: auto; scrollbar-width: none; max-height: min(420px, 56vh);
 }
 .picker__rail::-webkit-scrollbar { display: none; }
 .picker__rail-btn {
@@ -1977,8 +1978,8 @@ onBeforeUnmount(() => {
 .picker__main { width: 336px; min-width: 240px; flex: 1 1 auto; padding: 14px; }
 .picker__reason {
   width: 208px; flex: 0 0 208px; padding: 14px 12px;
-  border-left: 1px solid rgba(20, 20, 19, .05); background: rgba(20, 20, 19, .025);
-  overflow-y: auto; max-height: min(480px, 64vh);
+  border-left: 1px solid rgba(20, 20, 19, .05); border-radius: 0 24px 24px 0; background: rgba(20, 20, 19, .025);
+  overflow-y: auto; max-height: min(420px, 56vh);
 }
 .picker__reason-head { margin: 0 6px 10px; color: var(--color-muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
 .picker__reason-head span { margin-left: 4px; color: var(--color-text-secondary); font-weight: 400; letter-spacing: 0; }
@@ -2015,7 +2016,7 @@ div.picker__opt { cursor: pointer; }
 }
 .picker__search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--color-ink); font: inherit; font-size: 13.5px; }
 .picker__search input::-webkit-search-cancel-button { cursor: pointer; }
-.picker__list { display: grid; gap: 2px; max-height: min(360px, calc(100dvh - 330px)); overflow-y: auto; margin: 0 -2px; padding: 0 2px; }
+.picker__list { display: grid; gap: 2px; max-height: min(320px, calc(56vh - 80px)); overflow-y: auto; margin: 0 -2px; padding: 0 2px; }
 .picker__group { margin: 10px 10px 4px; color: var(--color-muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; }
 .picker__opt {
   display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; gap: 2px 10px;
@@ -2138,7 +2139,7 @@ div.picker__opt { cursor: pointer; }
     box-shadow: var(--md-elev-3);
   }
   .picker__rail {
-    flex-direction: row; gap: 6px; padding: 10px 12px; max-height: none;
+    flex-direction: row; gap: 6px; padding: 10px 12px; max-height: none; border-radius: 28px 28px 0 0;
     overflow-x: auto; overflow-y: hidden;
   }
   .picker__rail-btn { display: inline-flex; gap: 6px; width: auto; height: 34px; padding: 0 12px; border-radius: 9999px; }

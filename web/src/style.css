@@ -11,7 +11,7 @@
   --lg-well-hover: rgba(20, 20, 19, .068);
   --lg-rim: rgba(20, 20, 19, .075);
   --lg-specular: inset 0 1px 0 rgba(255, 255, 255, .72);
-  --lg-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 0 0 .5px rgba(20, 20, 19, .075), 0 2px 10px rgba(20, 20, 19, .03);
+  --lg-glass-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .86), inset 1px 0 0 rgba(255, 255, 255, .42), 0 0 0 .5px rgba(20, 20, 19, .075), 0 4px 16px rgba(20, 20, 19, .038);
   --lg-well-shadow: inset 0 1px 2px rgba(20, 20, 19, .045), 0 1px 0 rgba(255, 255, 255, .64);
 
   /* 语义表面容器层级（静默低对比容器保持柔和暖石微凹底，不与主操作争抢前景） */
@@ -120,11 +120,11 @@ code { font-family: var(--font-mono); font-size: 12px; }
 .btn-outline { border: 1px solid rgba(20, 20, 19, .12); background: rgba(246, 245, 240, .62); color: var(--color-ink); box-shadow: none; }
 .btn-outline:hover:not(:disabled) { border-color: rgba(20, 20, 19, .22); background: rgba(235, 232, 223, .72); box-shadow: none; }
 
-/* 组合玻璃工具栏（GlassButtonGroup）：与暖纸背景融为一体的轻透暖石条，无重影无冷白贴纸 */
+/* 组合玻璃工具栏（GlassButtonGroup）：真实折射暖象牙玻璃，左上高光微棱，无顶部压暗 */
 .glass-group {
   display: inline-flex; align-items: center; height: 34px; padding: 2px; border-radius: 9999px;
-  background: rgba(232, 229, 219, .58); border: 1px solid rgba(20, 20, 19, .075);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .52);
+  background: rgba(251, 250, 246, .72); border: 1px solid rgba(20, 20, 19, .075);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 1px 4px rgba(20, 20, 19, .03);
 }
 .glass-group__item {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; padding: 0 11px;

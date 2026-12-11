@@ -522,13 +522,15 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.24);
 }
 .pill-btn--outline {
-  background: transparent;
+  border: 1px solid rgba(20, 20, 19, 0.13);
+  background: rgba(246, 245, 240, 0.62);
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.14);
+  box-shadow: none;
 }
 .pill-btn--outline:hover {
-  background: rgba(20, 20, 19, 0.04);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.28);
+  border-color: rgba(20, 20, 19, 0.24);
+  background: rgba(235, 232, 223, 0.78);
+  box-shadow: none;
 }
 
 .meta-pill {
@@ -781,7 +783,7 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
   backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: var(--lg-glass-shadow);
-  overflow: hidden;
+  overflow: visible;
   text-decoration: none;
   color: inherit;
   transition:
@@ -806,6 +808,7 @@ onBeforeUnmount(() => {
 .post-card--featured .post-card__cover {
   aspect-ratio: auto;
   min-height: 320px;
+  border-radius: 24px 0 0 24px;
 }
 .post-card--featured .post-card__body {
   padding: 36px 40px;
@@ -821,6 +824,7 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 10;
+  border-radius: 24px 24px 0 0;
   overflow: hidden;
   background: var(--color-card-strong);
 }
@@ -1128,6 +1132,7 @@ onBeforeUnmount(() => {
   .post-card--featured .post-card__cover {
     min-height: 0;
     aspect-ratio: 16 / 10;
+    border-radius: 24px 24px 0 0;
   }
   .post-card--featured .post-card__body {
     padding: 24px;

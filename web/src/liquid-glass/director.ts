@@ -26,6 +26,13 @@ const TARGET_SELECTOR = [
   '[data-glass]',
   '[data-glass-group]',
   '.glass-group',
+  '.dm-pager',
+  '.picker__panel',
+  '.more-menu__panel',
+  '.dm-drawer',
+  '.savebar',
+  '.post-card',
+  '.related-card',
   '.type-switch',
   '.dm-nav',
   '.subtabs',
@@ -40,10 +47,20 @@ const TARGET_SELECTOR = [
   '.composer__send',
   '.dm-pill--glass',
   '.dm-pill--hero-glass',
+  '.dm-pill--dark-glass',
+  '.dm-pill--outline',
+  '.dm-pill--light',
   '.back-pill--glass',
   '.back-pill',
+  '.pill-btn--glass',
   '.pill-btn--outline',
   '.btn-outline',
+  '.filter-pill',
+  '.msg-action',
+  '.persona-chip',
+  '.steps-summary',
+  '.nav-toggle',
+  '.dm-menu-btn',
   '.toc-fab',
   '.jump',
   '.undo-bar',
@@ -54,45 +71,71 @@ const NESTED_HOST_SELECTOR =
 
 function resolveKind(el: HTMLElement): string | null {
   if (el.hasAttribute('data-glass-off') || el.closest('[data-glass-skip]')) return null
-  // 严禁玻璃套玻璃（Glass-on-glass）：卡片/弹窗/组合工具栏内部的按钮保持洁净平面态。
-  if (el.parentElement?.closest(NESTED_HOST_SELECTOR)) return null
 
-  const explicit = el.dataset.glass
-  if (explicit) return explicit
-  if (el.hasAttribute('data-glass-group') || el.classList.contains('glass-group')) return 'group'
-  if (el.classList.contains('switch')) return 'switch'
-  if (el.classList.contains('type-switch') || el.classList.contains('dm-nav') || el.classList.contains('subtabs')) return 'lens'
-  if (el.classList.contains('undo-bar')) return 'dark-pill'
-  if (el.classList.contains('btn-ghost')) return null
-  if (
-    el.classList.contains('dm-pill--hero-glass') ||
-    el.classList.contains('back-pill--glass') ||
-    el.classList.contains('toc-fab') ||
-    el.classList.contains('jump')
-  ) {
-    return 'clear'
+  let kind: string | null = el.dataset.glass || null
+  if (!kind) {
+    if (el.hasAttribute('data-glass-group') || el.classList.contains('glass-group') || el.classList.contains('dm-pager')) {
+      kind = 'group'
+    } else if (
+      el.classList.contains('picker__panel') ||
+      el.classList.contains('more-menu__panel') ||
+      el.classList.contains('dm-drawer') ||
+      el.classList.contains('savebar')
+    ) {
+      kind = 'popover'
+    } else if (el.classList.contains('post-card') || el.classList.contains('related-card')) {
+      kind = 'card'
+    } else if (el.classList.contains('switch')) {
+      kind = 'switch'
+    } else if (el.classList.contains('type-switch') || el.classList.contains('dm-nav') || el.classList.contains('subtabs')) {
+      kind = 'lens'
+    } else if (el.classList.contains('undo-bar')) {
+      kind = 'dark-pill'
+    } else if (el.classList.contains('btn-ghost')) {
+      kind = null
+    } else if (
+      el.classList.contains('dm-pill--hero-glass') ||
+      el.classList.contains('dm-pill--dark-glass') ||
+      el.classList.contains('back-pill--glass') ||
+      el.classList.contains('pill-btn--glass') ||
+      el.classList.contains('toc-fab') ||
+      el.classList.contains('jump') ||
+      el.classList.contains('nav-toggle') ||
+      el.classList.contains('dm-menu-btn') ||
+      el.classList.contains('persona-chip') ||
+      el.classList.contains('steps-summary')
+    ) {
+      kind = 'clear'
+    } else if (
+      el.classList.contains('btn-primary') ||
+      el.classList.contains('btn-danger') ||
+      el.classList.contains('dm-pill--ink') ||
+      el.classList.contains('pill-btn--ink') ||
+      el.classList.contains('composer__send')
+    ) {
+      kind = 'tinted'
+    } else if (
+      el.classList.contains('btn-tonal') ||
+      el.classList.contains('btn-danger-lite') ||
+      el.classList.contains('dm-pill--glass') ||
+      el.classList.contains('dm-pill--outline') ||
+      el.classList.contains('dm-pill--light') ||
+      el.classList.contains('pill-btn--outline') ||
+      el.classList.contains('back-pill') ||
+      el.classList.contains('btn-outline') ||
+      el.classList.contains('filter-pill') ||
+      el.classList.contains('msg-action') ||
+      el.classList.contains('btn')
+    ) {
+      kind = 'tinted-soft'
+    }
   }
-  if (
-    el.classList.contains('btn-primary') ||
-    el.classList.contains('btn-danger') ||
-    el.classList.contains('dm-pill--ink') ||
-    el.classList.contains('pill-btn--ink') ||
-    el.classList.contains('composer__send')
-  ) {
-    return 'tinted'
-  }
-  if (
-    el.classList.contains('btn-tonal') ||
-    el.classList.contains('btn-danger-lite') ||
-    el.classList.contains('dm-pill--glass') ||
-    el.classList.contains('pill-btn--outline') ||
-    el.classList.contains('back-pill') ||
-    el.classList.contains('btn-outline') ||
-    el.classList.contains('btn')
-  ) {
-    return 'tinted-soft'
-  }
-  return null
+  if (!kind) return null
+
+  // 严禁玻璃套玻璃（Glass-on-glass）：卡片/弹窗/组合工具栏内部的按钮保持洁净平面态；
+  // 独立浮出的 popover 浮层（如模型选择器）悬在触发器外部上方，允许正常挂载。
+  if (kind !== 'popover' && el.parentElement?.closest(NESTED_HOST_SELECTOR)) return null
+  return kind
 }
 
 function attach(el: HTMLElement) {
@@ -115,7 +158,7 @@ function attach(el: HTMLElement) {
       dispose = mountGlassSwitch(el)
       break
     case 'group':
-      dispose = mountGlassLayer(el, { material: 'tinted', swell: false, pull: false, optics: GROUP_OPTICS })
+      dispose = mountGlassLayer(el, { material: 'clear', tint: 0.54, blur: 6, swell: false, pull: false, optics: GROUP_OPTICS })
       break
     case 'tinted':
       dispose = mountGlassLayer(el, { material: 'tinted', swell: true, pull: true, optics: PRIMARY_OPTICS })
@@ -152,8 +195,8 @@ function attach(el: HTMLElement) {
     case 'popover':
       dispose = mountGlassLayer(el, {
         material: 'clear',
-        tint: 0.82,
-        blur: 10.25,
+        tint: 0.88,
+        blur: 14,
         swell: false,
         pull: false,
         card: true,

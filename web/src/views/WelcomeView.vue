@@ -1638,14 +1638,16 @@ onBeforeUnmount(() => {
 }
 
 .dm-pill--outline {
-  background: transparent;
+  border: 1px solid rgba(20, 20, 19, 0.13);
+  background: rgba(246, 245, 240, 0.62);
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.15);
+  box-shadow: none;
 }
 
 .dm-pill--outline:hover {
-  background: rgba(20, 20, 19, 0.04);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.28);
+  border-color: rgba(20, 20, 19, 0.24);
+  background: rgba(235, 232, 223, 0.78);
+  box-shadow: none;
 }
 
 .dm-pill--light {

@@ -902,13 +902,15 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.24);
 }
 .pill-btn--outline {
-  background: transparent;
+  border: 1px solid rgba(20, 20, 19, 0.13);
+  background: rgba(246, 245, 240, 0.62);
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.14);
+  box-shadow: none;
 }
 .pill-btn--outline:hover {
-  background: rgba(20, 20, 19, 0.04);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.28);
+  border-color: rgba(20, 20, 19, 0.24);
+  background: rgba(235, 232, 223, 0.78);
+  box-shadow: none;
 }
 
 /* ===== 全宽封面背景 Hero（无框渐进白色高斯模糊 + 顶部/底部无痕融合） ===== */
@@ -1717,7 +1719,7 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
   backdrop-filter: blur(18px) saturate(1.35);
   box-shadow: var(--lg-glass-shadow);
-  overflow: hidden;
+  overflow: visible;
   text-decoration: none;
   color: inherit;
   transition:
@@ -1735,6 +1737,7 @@ onBeforeUnmount(() => {
 }
 .related-card__cover {
   aspect-ratio: 16 / 10;
+  border-radius: 24px 24px 0 0;
   overflow: hidden;
   background: var(--md-surface-container);
 }

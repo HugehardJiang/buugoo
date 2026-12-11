@@ -1544,7 +1544,7 @@ void main() {
   float down = clamp(dir.y, 0.0, 1.0);
   float inner = uInner * lit;
   float innerBand = smoothstep(bevel * -0.19, bevel * -0.024, dist);
-  glass *= dim(1.0 - innerBand * (up + left * 0.6 + right * 0.3 + down * 0.15) * inner * 2.2);
+  glass *= dim(1.0 - innerBand * (up * 0.35 + left * 0.45 + right * 0.35 + down * 0.45) * inner * 1.4);
   float deepBand = smoothstep(bevel * -0.73, bevel * -0.13, dist);
   glass *= dim(1.0 - deepBand * left * inner * 2.0);
   float hx = (dist + bevel * 0.45) / (bevel * 0.26);
@@ -1556,7 +1556,7 @@ void main() {
   float rimW = max(uDevicePx * 1.1, scale) * uRimWidth;
   float rimLine = 1.0 - smoothstep(0.0, rimW * 1.6, abs(dist + rimW * 1.8));
   float fall = exp(-(ly / (30.0 * scale)) * (ly / (30.0 * scale)));
-  float studio = right * right * fall * 0.9 + down * down * 0.2 + left * left * 0.55;
+  float studio = up * up * 0.42 + right * right * fall * 0.65 + left * left * 0.55 + down * down * 0.14;
   float lightCos = dot(dir, lightDir);
   float facing = clamp(lightCos, 0.0, 1.0);
   float away = clamp(-lightCos, 0.0, 1.0);
