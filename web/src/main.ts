@@ -17,5 +17,4 @@ const app = createApp(App).use(router)
 router.isReady().finally(() => {
   app.mount('#app')
   initSegmentedSwitches()
-  void import('./liquid-glass/director').then((m) => m.initLiquidGlass())
 })

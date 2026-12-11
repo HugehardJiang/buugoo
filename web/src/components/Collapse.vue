@@ -27,14 +27,14 @@ function onEnd(e: TransitionEvent) {
 <style scoped>
 .collapse {
   display: grid; grid-template-rows: 0fr; opacity: 0;
-  transition: grid-template-rows 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), opacity 200ms ease;
+  transition: grid-template-rows 280ms var(--ease-kokonut, cubic-bezier(.23, 1, .32, 1)), opacity 200ms var(--ease-kokonut, cubic-bezier(.23, 1, .32, 1));
 }
 .collapse.is-open { grid-template-rows: 1fr; opacity: 1; }
 .collapse__inner {
   min-height: 0; overflow: hidden;
-  transform: translate3d(0, -4px, 0);
-  filter: blur(3px);
-  transition: transform 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), filter 220ms ease;
+  transform: translate3d(0, -3px, 0);
+  filter: blur(2px);
+  transition: transform 280ms var(--ease-kokonut, cubic-bezier(.23, 1, .32, 1)), filter 220ms var(--ease-kokonut, cubic-bezier(.23, 1, .32, 1));
 }
 .collapse.is-open .collapse__inner {
   transform: translate3d(0, 0, 0);

@@ -201,18 +201,19 @@ function inlineInput(ev: ToolEvent) {
   max-width: 100%;
   min-height: 36px;
   padding: 5px 12px 5px 7px;
-  border: 1px solid rgba(20, 20, 19, .055);
+  border: 0;
   border-radius: 9999px;
-  background: var(--md-surface-container-low);
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .08);
   color: var(--color-text-secondary);
   font-size: 13px;
   font-weight: 500;
-  transition: background-color 180ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), color 160ms ease, box-shadow 180ms ease;
+  transition: background-color 150ms var(--ease-kokonut), color 150ms ease, box-shadow 150ms ease;
 }
 .steps-summary:hover {
-  background: var(--md-surface-container);
+  background: #f4f4f5;
   color: var(--color-ink);
-  box-shadow: var(--md-elev-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 1px rgba(0, 0, 0, .14);
 }
 .steps-summary__text {
   min-width: 0;
@@ -243,8 +244,8 @@ function inlineInput(ev: ToolEvent) {
 .steps {
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-width: min(680px, 100%); min-width: 0;
-  margin: 0 0 12px; padding: 6px; list-style: none;
-  border: 1px solid rgba(20, 20, 19, .055); border-radius: 20px; background: var(--md-surface-container-low);
+  margin: 0 0 12px; padding: 4px; list-style: none;
+  border: 0; border-radius: 18px; background: var(--ku-tray); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .04);
 }
 .steps--nested {
   margin: 8px 0 0;
@@ -252,19 +253,19 @@ function inlineInput(ev: ToolEvent) {
 .steps__roving {
   position: absolute;
   top: 0;
-  left: 6px;
-  right: 6px;
+  left: 4px;
+  right: 4px;
   z-index: 0;
   pointer-events: none;
   border-radius: 14px;
-  background: rgba(251, 250, 246, 0.68);
-  box-shadow: var(--shadow-crisp, 0 1px 2px rgba(20, 20, 19, .05), 0 0 0 1px rgba(20, 20, 19, .06));
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .06);
 }
 .steps__roving.is-ready {
   transition: transform 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), height 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), opacity 180ms ease;
 }
 .step { position: relative; z-index: 1; min-width: 0; border-radius: 14px; animation: step-in 260ms var(--md-ease) both; transition: background-color 200ms ease; }
-.step.is-expanded:not(.is-focused) { background: rgba(255, 255, 255, 0.42); }
+.step.is-expanded:not(.is-focused) { background: rgba(255, 255, 255, 0.72); box-shadow: 0 0 0 1px rgba(0, 0, 0, .04); }
 .step__head {
   display: flex; width: 100%; align-items: center; gap: 9px; min-height: 38px; padding: 6px 12px 6px 8px;
   border-radius: 14px; color: var(--color-text-secondary); font-size: 13px; text-align: left;

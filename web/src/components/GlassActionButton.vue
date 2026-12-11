@@ -1,15 +1,12 @@
 <script setup lang="ts">
-// 液态玻璃异步动作按钮（忠实移植自 bilalgursen/liquid-glass glass-action-button.tsx，MIT）：
-// 闲置时右侧箭头独立悬浮为玻璃液滴；点击后液滴融并回主体、逐字清晰显影、切换加载与自绘对勾，并在成功时触发波纹转场。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { GlassLayerControl, GlassMaterial } from '../liquid-glass/mountLayer'
-import type { SweepFrom } from '../liquid-glass/glass-sweep'
+// Kokonut UI 异步动作按钮（复刻 ai-schedule BookButton：墨色顶高光胶囊、柔焦位移文字切换、600ms 线性旋转器与自绘对勾）。
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 export type GlassActionState = 'idle' | 'pending' | 'success'
 
 export type GlassActionSweep = {
   change?: () => unknown
-  from?: SweepFrom
+  from?: unknown
   colors?: readonly string[] | null
   tune?: Record<string, unknown>
 }
@@ -25,7 +22,7 @@ const props = withDefaults(
     resetAfter?: number
     resetKey?: unknown
     sweep?: boolean | GlassActionSweep
-    material?: GlassMaterial
+    material?: 'clear' | 'tinted'
     size?: 'sm' | 'md' | 'lg'
     tint?: number
     disabled?: boolean
@@ -47,25 +44,12 @@ const props = withDefaults(
   },
 )
 
-const SIZES = {
-  sm: { host: 'gab--sm', drop: 'gab__drop--sm', apart: 52, merged: 30, cap: 32 },
-  md: { host: 'gab--md', drop: 'gab__drop--md', apart: 65, merged: 36, cap: 40 },
-  lg: { host: 'gab--lg', drop: 'gab__drop--lg', apart: 78, merged: 42, cap: 48 },
-} as const
-
-const LETTER_DURATION = 0.25
-const LETTER_GAP = 0.01
-const CHECK_DURATION = 0.54
-const SUCCESS_WAIT = 0.6
-
-const s = computed(() => SIZES[props.size])
-const btnRef = ref<HTMLButtonElement | null>(null)
-const sizerRef = ref<HTMLSpanElement | null>(null)
-
 const state = ref<GlassActionState>('idle')
 const failed = ref(false)
-const touched = ref(false)
-const labelWidth = ref<number>()
+let resetTimer = 0
+let navTimer = 0
+let runId = 0
+let alive = true
 
 const currentLabel = computed(() => {
   if (state.value === 'pending') return props.pendingLabel ?? props.label
@@ -74,30 +58,11 @@ const currentLabel = computed(() => {
   return props.label
 })
 
-const chars = computed(() => Array.from(currentLabel.value))
-
-const swollenHold = computed(() => {
-  const entrance = !touched.value ? 0 : LETTER_DURATION + LETTER_GAP * Math.max(0, chars.value.length - 1)
-  return Math.max(entrance, touched.value ? CHECK_DURATION : 0) + SUCCESS_WAIT
-})
-
-let glassControl: GlassLayerControl | null = null
-let ro: ResizeObserver | null = null
-let resetTimer = 0
-let fallbackChangeTimer = 0
-let runId = 0
-let alive = true
-
-function syncLabelWidth() {
-  const el = sizerRef.value
-  if (el) labelWidth.value = el.offsetWidth
-}
-
 function clearTimers() {
   window.clearTimeout(resetTimer)
-  window.clearTimeout(fallbackChangeTimer)
+  window.clearTimeout(navTimer)
   resetTimer = 0
-  fallbackChangeTimer = 0
+  navTimer = 0
 }
 
 function scheduleResetAfterSuccess() {
@@ -117,133 +82,55 @@ watch(
     clearTimers()
     state.value = 'idle'
     failed.value = false
-    void nextTick(syncLabelWidth)
   },
 )
 
-watch(currentLabel, () => {
-  void nextTick(syncLabelWidth)
-})
-
 watch(state, (next) => {
-  glassControl?.setDroplet(next === 'idle' ? 'apart' : 'merged')
   if (next === 'success') scheduleResetAfterSuccess()
   else window.clearTimeout(resetTimer)
 })
 
 async function trigger() {
-  const host = btnRef.value
-  if (!host || state.value !== 'idle' || props.disabled) return
+  if (state.value !== 'idle' || props.disabled) return
   const id = ++runId
   const current = () => alive && id === runId
-  touched.value = true
   failed.value = false
   state.value = 'pending'
 
-  const work = new Promise<unknown>((resolve) => resolve(props.onAction()))
-  const land = () => {
+  try {
+    await props.onAction()
     if (!current()) return
     state.value = 'success'
-    glassControl?.pulse(swollenHold.value)
-  }
-  const fail = (error: unknown) => {
+    const turn = props.sweep === true ? {} : props.sweep || null
+    if (turn?.change) {
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      if (!reduced) {
+        await new Promise<void>((resolve) => {
+          navTimer = window.setTimeout(resolve, 260)
+        })
+      }
+      if (current()) {
+        await nextTick()
+        await turn.change()
+      }
+    }
+  } catch (error) {
     if (current()) {
       state.value = 'idle'
       failed.value = true
     }
     props.onActionError?.(error)
   }
-
-  const turn = props.sweep === true ? {} : props.sweep || null
-  if (!turn) {
-    work.then(land, fail)
-    return
-  }
-
-  const change = async () => {
-    land()
-    await nextTick()
-    if (turn.change) await turn.change()
-  }
-
-  try {
-    const { sweepFrom, sweepPage } = await import('../liquid-glass/glass-sweep')
-    if (!current()) return
-    const from = sweepFrom(host, turn.from)
-    if (props.material === 'clear') from.under = null
-    if (
-      sweepPage({
-        ...from,
-        colors: turn.colors,
-        tune: turn.tune as never,
-        work,
-        change,
-      })
-    ) {
-      work.catch(fail)
-      return
-    }
-  } catch {
-    // 降级路径：继续执行普通状态流与页面切换
-  }
-
-  work.then(
-    async () => {
-      if (!current()) return
-      land()
-      if (turn.change) {
-        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-        if (!reduced) {
-          await new Promise<void>((resolve) => {
-            fallbackChangeTimer = window.setTimeout(resolve, 360)
-          })
-        }
-        if (current()) await turn.change()
-      }
-    },
-    fail,
-  )
 }
 
 function onButtonClick() {
-  // submit 按钮交给表单 @submit.prevent 触发，保证原生校验生效且只触发一次
   if (props.type === 'submit') return
   void trigger()
 }
 
-onMounted(() => {
-  alive = true
-  syncLabelWidth()
-  const sizer = sizerRef.value
-  if (sizer && 'ResizeObserver' in window) {
-    ro = new ResizeObserver(syncLabelWidth)
-    ro.observe(sizer)
-  }
-  const host = btnRef.value
-  if (!host) return
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (reduced) return
-  void import('../liquid-glass/mountLayer').then(({ CLEAR_OPTICS, mountGlassLayerControl }) => {
-    if (!alive || !host.isConnected) return
-    glassControl = mountGlassLayerControl(host, {
-      material: props.material,
-      tint: props.tint ?? (props.material === 'clear' ? 0.62 : undefined),
-      blur: props.material === 'clear' ? 2 : 0,
-      swell: true,
-      pull: true,
-      droplet: state.value === 'idle' ? 'apart' : 'merged',
-      optics: props.material === 'clear' ? CLEAR_OPTICS : undefined,
-    })
-  })
-})
-
 onBeforeUnmount(() => {
   alive = false
   clearTimers()
-  ro?.disconnect()
-  ro = null
-  glassControl?.dispose()
-  glassControl = null
 })
 
 defineExpose({ trigger })
@@ -251,98 +138,60 @@ defineExpose({ trigger })
 
 <template>
   <button
-    ref="btnRef"
     :type="type"
-    data-glass-host=""
-    data-glass-off=""
-    data-glass-tempo="quick"
     :data-state="state"
     :aria-busy="state === 'pending'"
     :aria-disabled="state !== 'idle' || undefined"
     :disabled="disabled"
-    :style="{ paddingRight: `${s.merged}px` }"
-    :class="['gab', s.host, `gab--${material}`]"
+    :class="['ku-act', `ku-act--${size}`, `ku-act--${material}`]"
     @click="onButtonClick"
   >
-    <span
-      aria-hidden="true"
-      class="gab__label-box"
-      :style="{ width: labelWidth !== undefined ? `${labelWidth}px` : undefined }"
-    >
-      <span ref="sizerRef" class="gab__sizer">{{ currentLabel }}</span>
-      <span :key="`${state}:${currentLabel}`" class="gab__letters">
-        <span
-          v-for="(ch, idx) in chars"
-          :key="`${idx}-${ch}`"
-          :data-glass-letter="touched ? '' : undefined"
-          :style="touched ? { '--glass-c': idx } : undefined"
-        >{{ ch === ' ' ? '\u00a0' : ch }}</span>
-      </span>
-    </span>
-
-    <span
-      aria-hidden="true"
-      class="gab__spacer"
-      :style="{ width: state === 'idle' ? `${s.apart - s.merged}px` : '0px' }"
-    />
-
-    <span
-      v-if="state === 'idle'"
-      aria-hidden="true"
-      data-glass-fallback=""
-      class="gab__divider"
-      :style="{ right: `${s.cap}px` }"
-    />
-
-    <span
-      aria-hidden="true"
-      data-glass-drop=""
-      :class="['gab__drop', s.drop]"
-      :style="{ translate: state === 'idle' ? undefined : '-3px' }"
-    >
-      <span :key="state" class="gab__drop-inner" :data-glass-in="touched ? '' : undefined">
+    <Transition name="ku-swap" mode="out-in">
+      <span :key="`${state}:${currentLabel}`" class="ku-act__inner">
         <svg
           v-if="state === 'pending'"
-          viewBox="0 0 24 24"
+          class="ku-act__spin"
+          viewBox="0 0 16 16"
           fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          data-glass-spin=""
           aria-hidden="true"
         >
-          <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+          <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.8" stroke-opacity="0.26" />
+          <path d="M14 8a6 6 0 0 0-6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
         </svg>
         <svg
           v-else-if="state === 'success'"
-          viewBox="0 0 24 24"
+          class="ku-act__ico"
+          viewBox="0 0 16 16"
           fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path data-glass-draw="" d="M4.5 12.75l6 6 9-13.5" />
+          <path
+            class="ku-draw-check"
+            d="M3.5 8.5l3 3 6-7"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
+        <span class="ku-act__label">{{ currentLabel }}</span>
         <svg
-          v-else
-          viewBox="0 0 24 24"
+          v-if="state === 'idle'"
+          class="ku-act__arrow"
+          viewBox="0 0 16 16"
           fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path d="M4 12h14" />
-          <path d="m11 5 7 7-7 7" />
+          <path
+            d="M3.5 8h9m0 0L9 4.5M12.5 8 9 11.5"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
       </span>
-    </span>
-
-    <span class="sr-only">{{ label }}</span>
+    </Transition>
     <span role="status" class="sr-only">
       {{ state === 'pending' ? (pendingLabel ?? '') : state === 'success' ? (successLabel ?? '') : failed ? (errorLabel ?? '') : '' }}
     </span>
@@ -350,110 +199,93 @@ defineExpose({ trigger })
 </template>
 
 <style scoped>
-.gab {
+.ku-act {
   position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   border: 0;
   border-radius: 9999px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
   white-space: nowrap;
   cursor: pointer;
-  outline: none;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
+  overflow: hidden;
+  transition:
+    background-color 150ms var(--ease-kokonut),
+    box-shadow 180ms var(--ease-kokonut),
+    transform 160ms var(--ease-kokonut),
+    opacity 150ms ease;
 }
-.gab--sm { height: 32px; padding-left: 16px; font-size: 13px; }
-.gab--md { height: 40px; padding-left: 20px; font-size: 14px; }
-.gab--lg { height: 48px; padding-left: 24px; font-size: 15px; }
+.ku-act--sm { height: 32px; padding: 0 15px; font-size: 13px; }
+.ku-act--md { height: 38px; padding: 0 18px; font-size: 13.5px; }
+.ku-act--lg { height: 42px; padding: 0 22px; font-size: 14px; }
 
-.gab--tinted {
+.ku-act--tinted {
   background: var(--color-ink);
-  color: var(--color-on-dark);
+  color: #ffffff;
+  box-shadow: var(--ku-shadow-btn);
 }
-.gab--clear {
-  border: 1px solid rgba(20, 20, 19, 0.12);
-  background: rgba(255, 255, 255, 0.72);
+.ku-act--tinted:hover:not(:disabled) {
+  background: var(--color-ink-hover);
+}
+.ku-act--tinted:active:not(:disabled) {
+  background: #3f3f46;
+  transform: scale(0.985);
+}
+
+.ku-act--clear {
+  background: #ffffff;
   color: var(--color-ink);
-  box-shadow: var(--md-elev-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.1);
 }
-.gab:focus-visible {
+.ku-act--clear:hover:not(:disabled) {
+  background: #f4f4f5;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.16);
+}
+.ku-act--clear:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.ku-act:focus-visible {
   outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
-.gab:disabled {
+.ku-act:disabled {
   cursor: not-allowed;
-  opacity: 0.42;
+  opacity: 0.45;
 }
-.gab[aria-disabled='true'] {
+.ku-act[aria-disabled='true'] {
   cursor: default;
 }
 
-.gab__label-box {
-  position: relative;
+.ku-act__inner {
   display: inline-flex;
-  box-sizing: content-box;
-  margin: -16px;
-  padding: 16px;
-  overflow: hidden;
-  scale: var(--glass-bend, 1);
-  transition: width 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  -webkit-mask-image:
-    linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent),
-    linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 8px), transparent);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent),
-    linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 8px), transparent);
-  mask-composite: intersect;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
-.gab__sizer {
-  position: absolute;
-  visibility: hidden;
-  pointer-events: none;
-  white-space: nowrap;
-}
-.gab__letters {
-  display: inline-flex;
-  white-space: nowrap;
-}
-.gab__spacer {
+.ku-act__ico,
+.ku-act__spin,
+.ku-act__arrow {
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
-  height: 1px;
-  transition: width 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.gab__divider {
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  width: 1px;
-  background: currentColor;
-  opacity: 0.2;
-  pointer-events: none;
+.ku-act__arrow {
+  opacity: 0.78;
+  transition: transform 180ms var(--ease-kokonut), opacity 150ms ease;
 }
-.gab__drop {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  scale: var(--glass-bend, 1);
-  transition: translate 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+.ku-act:hover:not(:disabled) .ku-act__arrow {
+  transform: translateX(2px);
+  opacity: 1;
 }
-.gab__drop--sm { width: 32px; height: 32px; }
-.gab__drop--md { width: 40px; height: 40px; }
-.gab__drop--lg { width: 48px; height: 48px; }
-.gab__drop--sm svg { width: 14px; height: 14px; flex-shrink: 0; }
-.gab__drop--md svg { width: 16px; height: 16px; flex-shrink: 0; }
-.gab__drop--lg svg { width: 18px; height: 18px; flex-shrink: 0; }
-.gab__drop-inner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.ku-act__spin {
+  animation: ku-act-spin 600ms linear infinite;
+}
+@keyframes ku-act-spin {
+  to { transform: rotate(1turn); }
 }
 
 .sr-only {
@@ -469,10 +301,12 @@ defineExpose({ trigger })
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gab__label-box,
-  .gab__spacer,
-  .gab__drop {
+  .ku-act,
+  .ku-act__arrow {
     transition: none;
+  }
+  .ku-act__spin {
+    animation: none;
   }
 }
 </style>

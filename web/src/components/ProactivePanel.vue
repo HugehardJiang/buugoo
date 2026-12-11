@@ -63,6 +63,13 @@ function openEdit(r: Reminder) {
   editing.value = true
 }
 
+// 解析 Kokonut ai-schedule 迷你日历日期徽章（月份 + 日号）
+function calBadge(r: Reminder): { month: string; day: string } {
+  const m = r.time.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return { month: 'TIM', day: '—' }
+  return { month: `${Number(m[2])}月`, day: String(Number(m[3])) }
+}
+
 // 下次时间按服务器时区显示（和编辑框一致）；今年的省略年份。
 function nextText(r: Reminder) {
   const year = String(new Date().getFullYear())
@@ -162,53 +169,63 @@ async function remove(r: Reminder) {
 </script>
 
 <template>
-  <section id="proactive" class="panel panel--inset">
-    <h2 class="title">提醒与定时任务</h2>
-    <div v-if="care" class="row">
-      <div class="row__text">
-        <p class="row__title">允许{{ name }}主动找我</p>
-        <p class="caption">很久没聊、或者你之前提到的事可能有结果了，{{ name }}会主动发消息问问。夜里不打扰，没回复时不会一直追着发。</p>
-      </div>
-      <button
-        type="button"
-        class="switch"
-        role="switch"
-        :aria-checked="proactive"
-        :class="{ 'is-on': proactive }"
-        :disabled="saving"
-        @click="toggle"
-      >
-        <span class="switch__knob" />
-      </button>
+  <section id="proactive" class="ku-tray">
+    <div class="ku-tray__head head">
+      <h2 class="title">提醒与定时任务</h2>
+      <span v-if="timezone" class="head__tz">{{ timezone }}</span>
     </div>
-    <div v-if="enabled" class="reminders">
-      <p class="caption">
-        在聊天里直接说也行：「半小时后叫我起来活动」是提醒；「每天早上 8 点搜一下科技新闻发我」是定时任务，到时间{{ name }}会真的去做，再把结果发给你。
-        连接了微信、QQ 时会发到那里。
-      </p>
-      <div class="new">
-        <button type="button" class="btn btn-sm" @click="openNew('remind')">新建提醒</button>
-        <button type="button" class="btn btn-sm" @click="openNew('task')">新建定时任务</button>
+
+    <div class="ku-tray__card">
+      <div v-if="care" class="row">
+        <div class="row__text">
+          <p class="row__title">允许{{ name }}主动找我</p>
+          <p class="caption">很久没聊、或者你之前提到的事可能有结果了，{{ name }}会主动发消息问问。夜里不打扰，没回复时不会一直追着发。</p>
+        </div>
+        <button
+          type="button"
+          class="switch"
+          role="switch"
+          :aria-checked="proactive"
+          :class="{ 'is-on': proactive }"
+          :disabled="saving"
+          @click="toggle"
+        >
+          <span class="switch__knob" />
+        </button>
       </div>
-      <TransitionGroup v-if="reminders.length" tag="ul" name="list" class="reminder-list">
-        <li v-for="r in reminders" :key="r.id" class="reminder" :class="{ 'is-paused': r.paused }">
-          <div class="reminder__main">
-            <p class="reminder__text">
-              <span class="badge-pill" :class="{ 'badge-pill--task': r.kind === 'task' }">{{ r.kind === 'task' ? '定时任务' : '提醒' }}</span>
-              {{ r.content }}
-            </p>
-            <p class="caption reminder__when">
-              {{ r.paused ? '已暂停' : `下次 ${nextText(r)}` }}<template v-if="r.repeat"> · {{ r.repeat_label }}</template>
-            </p>
-          </div>
-          <div class="reminder__actions">
-            <button type="button" class="btn btn-ghost btn-sm" @click="openEdit(r)">修改</button>
-            <button v-if="r.repeat" type="button" class="btn btn-ghost btn-sm" @click="pause(r)">{{ r.paused ? '继续' : '暂停' }}</button>
-            <button type="button" class="btn btn-ghost btn-sm" @click="remove(r)">删除</button>
-          </div>
-        </li>
-      </TransitionGroup>
-      <p v-else-if="loaded" class="caption empty">现在没有提醒和定时任务</p>
+      <div v-if="enabled" class="reminders">
+        <p class="caption">
+          在聊天里直接说也行：「半小时后叫我起来活动」是提醒；「每天早上 8 点搜一下科技新闻发我」是定时任务，到时间{{ name }}会真的去做，再把结果发给你。
+          连接了微信、QQ 时会发到那里。
+        </p>
+        <div class="new">
+          <button type="button" class="btn btn-sm" @click="openNew('remind')">新建提醒</button>
+          <button type="button" class="btn btn-sm" @click="openNew('task')">新建定时任务</button>
+        </div>
+        <TransitionGroup v-if="reminders.length" tag="ul" name="list" class="reminder-list">
+          <li v-for="r in reminders" :key="r.id" class="reminder" :class="{ 'is-paused': r.paused, 'is-task': r.kind === 'task' }">
+            <div class="cal-badge" :class="{ 'is-active': !r.paused, 'is-task': r.kind === 'task' }" aria-hidden="true">
+              <span class="cal-badge__m">{{ calBadge(r).month }}</span>
+              <span class="cal-badge__d">{{ calBadge(r).day }}</span>
+            </div>
+            <div class="reminder__main">
+              <p class="reminder__text">
+                <span class="badge-pill" :class="{ 'badge-pill--task': r.kind === 'task' }">{{ r.kind === 'task' ? '定时任务' : '提醒' }}</span>
+                {{ r.content }}
+              </p>
+              <p class="caption reminder__when">
+                {{ r.paused ? '已暂停' : `下次 ${nextText(r)}` }}<template v-if="r.repeat"> · {{ r.repeat_label }}</template>
+              </p>
+            </div>
+            <div class="reminder__actions">
+              <button type="button" class="btn btn-ghost btn-sm" @click="openEdit(r)">修改</button>
+              <button v-if="r.repeat" type="button" class="btn btn-ghost btn-sm" @click="pause(r)">{{ r.paused ? '继续' : '暂停' }}</button>
+              <button type="button" class="btn btn-ghost btn-sm" @click="remove(r)">删除</button>
+            </div>
+          </li>
+        </TransitionGroup>
+        <p v-else-if="loaded" class="caption empty">现在没有提醒和定时任务</p>
+      </div>
     </div>
 
     <Modal :open="editing" :title="editingId ? '修改' : form.kind === 'task' ? '新建定时任务' : '新建提醒'" @close="editing = false">
@@ -261,26 +278,45 @@ async function remove(r: Reminder) {
 </template>
 
 <style scoped>
-.panel { border: 0; border-radius: var(--radius-xxl); }
-.title { margin: 0 0 16px; font-family: var(--font-sans); font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
-.row { display: flex; align-items: flex-start; gap: 16px; padding-bottom: 18px; }
+.head { min-height: 38px; padding: 2px 12px 4px; }
+.title { margin: 0; font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: var(--color-ink); letter-spacing: -.01em; }
+.head__tz { font-size: 12px; color: var(--color-muted); }
+.row { display: flex; align-items: flex-start; gap: 16px; padding-bottom: 16px; }
 .row__text { flex: 1; min-width: 0; }
-.row__title { margin: 0 0 4px; color: var(--color-ink); font-size: 14.5px; font-weight: 500; }
+.row__title { margin: 0 0 4px; color: var(--color-ink); font-size: 14px; font-weight: 500; }
 .caption { margin: 0; line-height: 1.6; }
 .switch { margin-top: 2px; }
-.reminders { padding-top: 18px; border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .08)); }
-.new { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
-.reminder-list { display: grid; margin: 14px 0 0; padding: 0; list-style: none; }
+.reminders { padding-top: 16px; border-top: 1px solid rgba(0, 0, 0, .06); }
+.new { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
+.reminder-list { display: grid; gap: 2px; margin: 12px 0 0; padding: 0; list-style: none; }
 .reminder {
-  display: flex; align-items: center; gap: 10px; padding: 12px 0;
-  border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .08)); font-size: 14px;
-  transition: opacity .2s ease;
+  display: flex; align-items: center; gap: 12px; padding: 10px 10px;
+  border-radius: 14px; font-size: 13.5px;
+  transition: background-color 150ms var(--ease-kokonut), opacity 180ms ease;
 }
-.reminder.is-paused { opacity: .58; }
+.reminder:hover { background: var(--ku-row-hover); }
+.reminder.is-paused { opacity: .55; }
+/* Kokonut ai-schedule 迷你日历日期徽章 */
+.cal-badge {
+  display: flex; flex-direction: column; flex: 0 0 38px; width: 38px; overflow: hidden;
+  border-radius: 9px; background: #ffffff; text-align: center;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .08);
+}
+.cal-badge__m {
+  padding: 2px 0; font-size: 8.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.2;
+  background: #f4f4f5; color: var(--color-muted);
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.cal-badge.is-active .cal-badge__m { background: #ef4444; color: #ffffff; }
+.cal-badge.is-active.is-task .cal-badge__m { background: var(--color-accent); color: #ffffff; }
+.cal-badge__d {
+  padding: 2px 0 3px; font-size: 14px; font-weight: 600; line-height: 18px;
+  color: var(--color-ink); font-variant-numeric: tabular-nums;
+}
 .reminder__main { flex: 1; min-width: 0; }
-.reminder__text { margin: 0 0 4px; color: var(--color-ink); line-height: 1.55; overflow-wrap: anywhere; }
+.reminder__text { margin: 0 0 3px; color: var(--color-ink); font-weight: 500; line-height: 1.48; overflow-wrap: anywhere; }
 .reminder__text .badge-pill { margin-right: 6px; vertical-align: 1px; }
-.badge-pill--task { border: 0; background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.badge-pill--task { border-color: rgba(91, 122, 74, .18); background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .reminder__when { font-variant-numeric: tabular-nums; }
 .reminder__actions { display: flex; flex-shrink: 0; gap: 2px; }
 .btn-sm { min-height: 30px; padding: 0 12px; }

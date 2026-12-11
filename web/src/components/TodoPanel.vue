@@ -264,11 +264,11 @@ function soon(t: Todo) {
 </script>
 
 <template>
-  <section id="todos" class="panel panel--inset">
-    <div class="head">
+  <section id="todos" class="ku-tray todo-tray">
+    <div class="ku-tray__head head">
       <div class="head__title">
         <h2>待办</h2>
-        <span v-if="visibleItems.length" class="caption head__count" :class="{ 'is-complete': allDone }">
+        <span v-if="visibleItems.length" class="head__count" :class="{ 'is-complete': allDone }">
           <template v-if="allDone">全部完成（<RollingNumber :value="visibleItems.length" /> 项）</template>
           <template v-else>已完成 <RollingNumber :value="done.length" /> / <RollingNumber :value="visibleItems.length" /> 项</template>
         </span>
@@ -323,69 +323,72 @@ function soon(t: Todo) {
         </svg>
       </div>
     </div>
-    <p class="caption intro">
-      要持续去做的事记在这里，做完打个勾。在聊天里说「帮我记一下要写大物实验报告」「我还有哪些没做」也行；有截止时间的事快到了还没做完，{{ name }}会来问问你。
-    </p>
 
-    <form class="quick" @submit.prevent="add">
-      <input v-model="quick.title" class="text-input quick__title" placeholder="加一件要做的事" maxlength="100" aria-label="要做的事" />
-      <input v-model="quick.date" class="text-input quick__date" type="date" aria-label="截止日期（可选）" />
-      <input v-if="quick.date" v-model="quick.time" class="text-input quick__time" type="time" aria-label="截止时间（可选）" />
-      <button class="btn btn-primary btn-sm" :disabled="!quick.title.trim() || adding">添加</button>
-    </form>
+    <div class="ku-tray__card">
+      <p class="caption intro">
+        要持续去做的事记在这里，做完打个勾。在聊天里说「帮我记一下要写大物实验报告」「我还有哪些没做」也行；有截止时间的事快到了还没做完，{{ name }}会来问问你。
+      </p>
 
-    <Transition name="pop">
-      <div v-if="pendingDelete" :key="pendingDelete.seq" class="undo-bar todo-undo" role="status">
-        <span class="undo-bar__text">
-          已删除
-          <template v-if="pendingDelete.mode === 'one'">「{{ pendingDelete.items[0]?.title }}」</template>
-          <template v-else><RollingNumber :value="pendingDelete.items.length" /> 项已完成的待办</template>
-        </span>
-        <button type="button" class="undo-bar__btn" @click="undoPendingDelete">撤销</button>
-        <button type="button" class="undo-bar__flush" aria-label="立即永久删除" title="立即删除" @click="commitPendingDelete()">
-          <Icon name="trash" :size="14" />
-        </button>
-        <span class="undo-bar__timer" aria-hidden="true" />
-      </div>
-    </Transition>
+      <form class="quick" @submit.prevent="add">
+        <input v-model="quick.title" class="text-input quick__title" placeholder="加一件要做的事" maxlength="100" aria-label="要做的事" />
+        <input v-model="quick.date" class="text-input quick__date" type="date" aria-label="截止日期（可选）" />
+        <input v-if="quick.date" v-model="quick.time" class="text-input quick__time" type="time" aria-label="截止时间（可选）" />
+        <button class="btn btn-primary btn-sm" :disabled="!quick.title.trim() || adding">添加</button>
+      </form>
 
-    <p v-if="loadError" class="form-flash form-flash--error">{{ loadError }}</p>
-    <TransitionGroup v-if="open.length" tag="ul" name="list" class="todo-list">
-      <li v-for="t in open" :key="t.id" class="todo">
-        <button type="button" class="check" role="checkbox" :aria-checked="t.done" :aria-label="`完成「${t.title}」`" @click="toggle(t, $event)">
-          <svg v-if="t.done" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
-        </button>
-        <button type="button" class="todo__main" @click="openEdit(t)">
-          <span class="todo__title">{{ t.title }}</span>
-          <span v-if="t.due || t.note" class="caption todo__meta">
-            <span v-if="t.due" class="due" :class="{ 'is-overdue': overdue(t), 'is-soon': soon(t) }">{{ overdue(t) ? '已过期 · ' : '' }}{{ dueText(t) }}</span>
-            <span v-if="t.note" class="note">{{ t.note }}</span>
+      <Transition name="pop">
+        <div v-if="pendingDelete" :key="pendingDelete.seq" class="undo-bar todo-undo" role="status">
+          <span class="undo-bar__text">
+            已删除
+            <template v-if="pendingDelete.mode === 'one'">「{{ pendingDelete.items[0]?.title }}」</template>
+            <template v-else><RollingNumber :value="pendingDelete.items.length" /> 项已完成的待办</template>
           </span>
-        </button>
-      </li>
-    </TransitionGroup>
-    <p v-else-if="loaded && !loadError" class="caption empty">{{ done.length ? '都做完了，真棒' : '还没有待办' }}</p>
+          <button type="button" class="undo-bar__btn" @click="undoPendingDelete">撤销</button>
+          <button type="button" class="undo-bar__flush" aria-label="立即永久删除" title="立即删除" @click="commitPendingDelete()">
+            <Icon name="trash" :size="14" />
+          </button>
+          <span class="undo-bar__timer" aria-hidden="true" />
+        </div>
+      </Transition>
 
-    <div v-if="done.length" class="done">
-      <div class="done__head">
-        <button type="button" class="caption done__toggle" :aria-expanded="showDone" @click="showDone = !showDone">
-          <span>{{ showDone ? '收起' : '查看' }}做完的（<RollingNumber :value="done.length" />）</span>
-          <Icon name="chevron" :size="12" class="done__chev" :class="{ 'is-open': showDone }" />
-        </button>
-        <button v-if="showDone" type="button" class="link caption" @click="clearDone">全部删掉</button>
+      <p v-if="loadError" class="form-flash form-flash--error">{{ loadError }}</p>
+      <TransitionGroup v-if="open.length" tag="ul" name="list" class="todo-list">
+        <li v-for="t in open" :key="t.id" class="todo">
+          <button type="button" class="check" role="checkbox" :aria-checked="t.done" :aria-label="`完成「${t.title}」`" @click="toggle(t, $event)">
+            <svg v-if="t.done" viewBox="0 0 16 16" aria-hidden="true"><path class="ku-draw-check" d="M3.5 8.5l3 3 6-7" /></svg>
+          </button>
+          <button type="button" class="todo__main" @click="openEdit(t)">
+            <span class="todo__title">{{ t.title }}</span>
+            <span v-if="t.due || t.note" class="caption todo__meta">
+              <span v-if="t.due" class="due" :class="{ 'is-overdue': overdue(t), 'is-soon': soon(t) }">{{ overdue(t) ? '已过期 · ' : '' }}{{ dueText(t) }}</span>
+              <span v-if="t.note" class="note">{{ t.note }}</span>
+            </span>
+          </button>
+        </li>
+      </TransitionGroup>
+      <p v-else-if="loaded && !loadError" class="caption empty">{{ done.length ? '都做完了' : '还没有待办' }}</p>
+
+      <div v-if="done.length" class="done">
+        <div class="done__head">
+          <button type="button" class="caption done__toggle" :aria-expanded="showDone" @click="showDone = !showDone">
+            <span>{{ showDone ? '收起' : '查看' }}做完的（<RollingNumber :value="done.length" />）</span>
+            <Icon name="chevron" :size="12" class="done__chev" :class="{ 'is-open': showDone }" />
+          </button>
+          <button v-if="showDone" type="button" class="link caption" @click="clearDone">全部删掉</button>
+        </div>
+        <Collapse :open="showDone">
+          <TransitionGroup tag="ul" name="list" class="todo-list">
+            <li v-for="t in done" :key="t.id" class="todo is-done">
+              <button type="button" class="check is-on" role="checkbox" :aria-checked="true" :aria-label="`取消完成「${t.title}」`" @click="toggle(t, $event)">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path class="ku-draw-check" d="M3.5 8.5l3 3 6-7" /></svg>
+              </button>
+              <button type="button" class="todo__main" @click="openEdit(t)">
+                <span class="todo__title">{{ t.title }}</span>
+              </button>
+            </li>
+          </TransitionGroup>
+        </Collapse>
       </div>
-      <Collapse :open="showDone">
-        <TransitionGroup tag="ul" name="list" class="todo-list">
-          <li v-for="t in done" :key="t.id" class="todo is-done">
-            <button type="button" class="check is-on" role="checkbox" :aria-checked="true" :aria-label="`取消完成「${t.title}」`" @click="toggle(t, $event)">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
-            </button>
-            <button type="button" class="todo__main" @click="openEdit(t)">
-              <span class="todo__title">{{ t.title }}</span>
-            </button>
-          </li>
-        </TransitionGroup>
-      </Collapse>
     </div>
 
     <Modal :open="editing" title="修改待办" @close="editing = false">
@@ -418,33 +421,33 @@ function soon(t: Todo) {
 </template>
 
 <style scoped>
-.panel { border: 0; border-radius: var(--radius-xxl); }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.head { min-height: 38px; padding: 2px 12px 4px; }
 .head__title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
-.head__count { transition: color .2s ease; }
+.head h2 { margin: 0; font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: var(--color-ink); letter-spacing: -.01em; }
+.head__count { font-size: 12px; color: var(--color-muted); transition: color .2s ease; }
 .head__count.is-complete { color: var(--color-accent-active); font-weight: 500; }
 .ring {
-  flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center;
-  border-radius: 50%; transition: background-color 280ms var(--ease-spring), transform 280ms var(--ease-bounce);
+  flex: 0 0 24px; width: 24px; height: 24px; display: grid; place-items: center;
+  border-radius: 50%; transition: background-color 260ms var(--ease-kokonut), transform 260ms var(--ease-kokonut);
 }
 .ring.is-complete { background: var(--color-accent); transform: scale(1.06); }
-.ring.is-pulse { animation: ring-pulse 320ms var(--ease-bounce); }
+.ring.is-pulse { animation: ring-pulse 280ms var(--ease-kokonut); }
 @keyframes ring-pulse {
   0% { transform: scale(1); }
-  45% { transform: scale(1.22); }
+  45% { transform: scale(1.18); }
   100% { transform: scale(1); }
 }
 .ring svg { display: block; overflow: visible; }
 .ring__bg,
-.ring__seg-bg { fill: none; stroke: rgba(20, 20, 19, .1); stroke-width: 2.2; stroke-linecap: round; }
+.ring__seg-bg { fill: none; stroke: rgba(0, 0, 0, .1); stroke-width: 2.2; stroke-linecap: round; }
 .ring__fg {
   fill: none; stroke: var(--color-accent); stroke-width: 2.4; stroke-linecap: round;
   transform: rotate(-90deg); transform-origin: 13px 13px;
-  transition: stroke-dashoffset 420ms var(--ease-spring), opacity 200ms ease;
+  transition: stroke-dashoffset 380ms var(--ease-kokonut), opacity 200ms ease;
 }
 .ring__seg-fg {
   fill: none; stroke: var(--color-accent); stroke-width: 2.5; stroke-linecap: round;
-  opacity: 0; transition: opacity 240ms var(--ease-spring), stroke-width 240ms var(--ease-spring);
+  opacity: 0; transition: opacity 240ms var(--ease-kokonut), stroke-width 240ms var(--ease-kokonut);
 }
 .ring__seg-fg.is-lit { opacity: 1; }
 .ring.is-complete .ring__bg,
@@ -454,47 +457,46 @@ function soon(t: Todo) {
 .ring__check {
   fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
   stroke-dasharray: 18; stroke-dashoffset: 18; opacity: 0;
-  transition: stroke-dashoffset 320ms var(--ease-spring) 80ms, opacity 160ms ease 60ms;
+  transition: stroke-dashoffset 320ms var(--ease-kokonut) 60ms, opacity 160ms ease 50ms;
 }
 .ring.is-complete .ring__check { stroke-dashoffset: 0; opacity: 1; }
 .todo-undo { margin: 12px 0 2px; }
-h2 { margin: 0; font-family: var(--font-sans); font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
-.intro { margin: 0 0 16px; line-height: 1.65; }
+.intro { margin: 0 0 14px; line-height: 1.6; }
 .quick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .quick__title { flex: 1 1 200px; min-width: 0; }
 .quick__date { flex: 0 0 148px; }
 .quick__time { flex: 0 0 108px; }
-.quick .btn { min-height: 40px; padding: 0 18px; }
-.todo-list { display: grid; margin: 14px 0 0; padding: 0; list-style: none; }
+.quick .btn { min-height: 38px; padding: 0 18px; }
+.todo-list { display: grid; gap: 2px; margin: 12px 0 0; padding: 0; list-style: none; }
 .todo {
-  display: flex; align-items: flex-start; gap: 12px; padding: 11px 0;
-  border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .08));
-  transition: opacity .2s ease;
+  display: flex; align-items: flex-start; gap: 11px; padding: 9px 10px;
+  border-radius: 12px;
+  transition: background-color 150ms var(--ease-kokonut), opacity 180ms ease;
 }
+.todo:hover { background: var(--ku-row-hover); }
 .check {
-  flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px;
-  border: 2px solid var(--md-outline-variant); border-radius: 50%; background: var(--md-surface-container-lowest);
-  transition: background-color .18s ease, border-color .18s ease, transform .18s var(--md-ease);
+  flex-shrink: 0; display: grid; place-items: center; width: 19px; height: 19px; margin-top: 2px;
+  border: 1.5px solid rgba(0, 0, 0, .2); border-radius: 50%; background: #ffffff;
+  transition: background-color 160ms var(--ease-kokonut), border-color 160ms ease, transform 160ms var(--ease-kokonut);
 }
-.check:hover { border-color: var(--color-accent); transform: scale(1.08); }
-.check:active { transform: scale(.92); }
+.check:hover { border-color: var(--color-accent); transform: scale(1.06); }
+.check:active { transform: scale(0.92); }
 .check.is-on, .check[aria-checked='true'] { border-color: var(--color-accent); background: var(--color-accent); transform: scale(1); }
-.check svg { width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.check svg path { stroke-dasharray: 18; stroke-dashoffset: 0; transition: stroke-dashoffset 240ms var(--ease-spring); }
-.todo__main { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
-.todo__title { color: var(--color-ink); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.check svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.todo__main { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.todo__title { color: var(--color-ink); font-size: 13.5px; font-weight: 500; line-height: 1.48; overflow-wrap: anywhere; }
 .todo__meta { display: flex; gap: 8px; min-width: 0; }
 .due { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .due.is-soon { color: var(--color-accent-active); font-weight: 500; }
 .due.is-overdue { color: var(--color-danger); font-weight: 500; }
 .note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.is-done .todo__title { color: var(--color-text-secondary); text-decoration: line-through; }
-.empty { margin: 16px 0 0; }
-.done { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .06)); }
+.is-done .todo__title { color: var(--color-muted); text-decoration: line-through; }
+.empty { margin: 14px 0 2px; }
+.done { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(0, 0, 0, .06); }
 .done__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.done__toggle { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; transition: color .16s ease; }
-.done__toggle:hover { color: var(--color-ink); }
-.done__chev { transition: transform 220ms var(--ease-spring); color: var(--color-muted); }
+.done__toggle { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 8px; transition: color 150ms ease, background-color 150ms ease; }
+.done__toggle:hover { color: var(--color-ink); background: var(--ku-row-hover); }
+.done__chev { transition: transform 220ms var(--ease-kokonut); color: var(--color-muted); }
 .done__chev.is-open { transform: rotate(90deg); }
 .link { padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 .btn-sm { min-height: 30px; padding: 0 12px; }

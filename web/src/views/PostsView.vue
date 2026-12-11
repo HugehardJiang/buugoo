@@ -442,7 +442,7 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-gutter: stable;
-  background: var(--dm-canvas, var(--color-canvas));
+  background: var(--dm-canvas, #ffffff);
   color: var(--color-ink);
 }
 
@@ -507,30 +507,31 @@ onBeforeUnmount(() => {
 .pill-btn--ink {
   background: var(--color-ink);
   color: var(--color-on-dark);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 .pill-btn--ink:hover {
   background: var(--color-ink-hover);
   color: #fff;
 }
 .pill-btn--glass {
-  background: rgba(255, 255, 255, 0.45);
+  background: #ffffff;
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.13);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.09);
 }
 .pill-btn--glass:hover {
-  background: rgba(255, 255, 255, 0.8);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.24);
+  background: #fafafa;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.16);
 }
 .pill-btn--outline {
-  border: 1px solid rgba(20, 20, 19, 0.13);
-  background: rgba(246, 245, 240, 0.62);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #ffffff;
   color: var(--color-ink);
-  box-shadow: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .pill-btn--outline:hover {
-  border-color: rgba(20, 20, 19, 0.24);
-  background: rgba(235, 232, 223, 0.78);
-  box-shadow: none;
+  border-color: rgba(0, 0, 0, 0.18);
+  background: #fafafa;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .meta-pill {
@@ -777,24 +778,22 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  border: 1px solid rgba(20, 20, 19, .07);
-  border-radius: 24px;
-  background: var(--lg-surface);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: var(--lg-glass-shadow);
-  overflow: visible;
+  border: 0;
+  border-radius: 20px;
+  background: var(--ku-card, #ffffff);
+  box-shadow: var(--ku-card-ring, 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.07));
+  overflow: hidden;
   text-decoration: none;
   color: inherit;
   transition:
-    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
-    background-color 0.22s var(--md-ease),
-    box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 0.28s var(--ease-kokonut),
+    background-color 0.22s var(--ease-kokonut),
+    box-shadow 0.28s var(--ease-kokonut);
 }
 .post-card:hover {
-  transform: translate3d(0, -4px, 0);
-  background: var(--lg-surface-strong);
-  box-shadow: inset 0 1px 0 #ffffff, 0 0 0 .5px rgba(20, 20, 19, .09), 0 10px 28px rgba(20, 20, 19, .08);
+  transform: translate3d(0, -3px, 0);
+  background: #ffffff;
+  box-shadow: var(--md-elev-2);
 }
 .post-card:active {
   transform: translate3d(0, -1px, 0) scale3d(0.992, 0.992, 1);

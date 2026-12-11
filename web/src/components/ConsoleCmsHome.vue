@@ -190,7 +190,7 @@ const TABS: { key: EditorTab; label: string }[] = [
 ]
 
 const BUUGOO_COLORS = {
-  canvas_color: '#faf9f5',
+  canvas_color: '#ffffff',
   accent_color: '#5b7a4a',
   hero_glow_primary: '#8fa67f',
   hero_glow_secondary: '#bcd1ca',
@@ -1124,7 +1124,7 @@ onMounted(load)
                   :value="toPickerHex(form.theme.canvas_color, BUUGOO_COLORS.canvas_color)"
                   @input="form.theme.canvas_color = ($event.target as HTMLInputElement).value"
                 />
-                <input id="home-color-canvas" v-model="form.theme.canvas_color" class="text-input mono" maxlength="7" placeholder="#faf9f5" />
+                <input id="home-color-canvas" v-model="form.theme.canvas_color" class="text-input mono" maxlength="7" placeholder="#ffffff" />
               </div>
             </div>
             <div class="field">

@@ -651,7 +651,7 @@ onBeforeUnmount(() => {
 
             <!-- 桌面端右侧粘性多级目录 -->
             <aside v-if="hasToc" class="toc-aside" aria-label="文章目录">
-              <div class="toc-card" data-glass="card">
+              <div class="toc-card">
                 <div class="toc-head">
                   <span>文章目录</span>
                   <small>{{ tocItems.length }} 节</small>
@@ -761,7 +761,7 @@ onBeforeUnmount(() => {
         class="toc-sheet-backdrop"
         @click.self="mobileSheetOpen = false"
       >
-        <section class="toc-sheet" data-glass="card" role="dialog" aria-modal="true" aria-label="文章目录">
+        <section class="toc-sheet" role="dialog" aria-modal="true" aria-label="文章目录">
           <div class="toc-sheet__head">
             <div>
               <strong>文章目录</strong>
@@ -893,24 +893,24 @@ onBeforeUnmount(() => {
   color: #fff;
 }
 .pill-btn--glass {
-  background: rgba(255, 255, 255, 0.45);
+  background: #ffffff;
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.13);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.09);
 }
 .pill-btn--glass:hover {
-  background: rgba(255, 255, 255, 0.8);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.24);
+  background: #fafafa;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.16);
 }
 .pill-btn--outline {
-  border: 1px solid rgba(20, 20, 19, 0.13);
-  background: rgba(246, 245, 240, 0.62);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #ffffff;
   color: var(--color-ink);
-  box-shadow: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .pill-btn--outline:hover {
-  border-color: rgba(20, 20, 19, 0.24);
-  background: rgba(235, 232, 223, 0.78);
-  box-shadow: none;
+  border-color: rgba(0, 0, 0, 0.18);
+  background: #fafafa;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 /* ===== 全宽封面背景 Hero（无框渐进白色高斯模糊 + 顶部/底部无痕融合） ===== */
@@ -922,7 +922,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-end;
   overflow: hidden;
-  background: var(--dm-canvas, var(--color-canvas));
+  background: var(--dm-canvas, #ffffff);
 }
 .article-hero__bg {
   position: absolute;
@@ -977,18 +977,18 @@ onBeforeUnmount(() => {
   background:
     radial-gradient(
       ellipse 86% 76% at 32% 76%,
-      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.78) 0%,
-      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.34) 54%,
+      rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.78) 0%,
+      rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.34) 54%,
       transparent 82%
     ),
     linear-gradient(
       to bottom,
-      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.86) 0%,
-      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.34) 18%,
-      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.22) 34%,
-      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.68) 58%,
-      rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.92) 82%,
-      rgb(var(--dm-canvas-rgb, 250, 249, 245)) 100%
+      rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.86) 0%,
+      rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.34) 18%,
+      rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.22) 34%,
+      rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.68) 58%,
+      rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.92) 82%,
+      rgb(var(--dm-canvas-rgb, 255, 255, 255)) 100%
     );
 }
 .article-hero__content {
@@ -1037,15 +1037,15 @@ onBeforeUnmount(() => {
     transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .back-pill--glass {
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.54);
+  background: rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.78);
   -webkit-backdrop-filter: blur(12px) saturate(1.12);
   backdrop-filter: blur(12px) saturate(1.12);
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 .back-pill--glass:hover {
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.82);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.14);
+  background: rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.95);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.14);
 }
 .back-pill:hover {
   background: rgba(20, 20, 19, 0.05);
@@ -1096,17 +1096,17 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 .article-head--hero h1 {
-  text-shadow: 0 1px 18px rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.88);
+  text-shadow: 0 1px 18px rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.88);
 }
 .article-head--hero .post-meta {
   color: rgba(20, 20, 19, 0.72);
-  text-shadow: 0 1px 10px rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.85);
+  text-shadow: 0 1px 10px rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.85);
 }
 .article-head--hero .post-cat {
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.72);
+  background: rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.78);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.08);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
   color: var(--color-ink);
 }
 .article-head--hero .post-cat:hover {
@@ -1115,17 +1115,17 @@ onBeforeUnmount(() => {
 }
 .article-head--hero .article-summary {
   color: rgba(20, 20, 19, 0.82);
-  text-shadow: 0 1px 14px rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.85);
+  text-shadow: 0 1px 14px rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.85);
 }
 .article-head--hero .tag-chip {
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.68);
+  background: rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.74);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.07);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07);
   color: rgba(20, 20, 19, 0.78);
 }
 .article-head--hero .tag-chip:hover {
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.92);
+  background: rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.96);
   color: var(--color-ink);
 }
 
@@ -1315,12 +1315,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   max-height: calc(100vh - 124px);
-  padding: 18px 14px 18px 18px;
-  border-radius: 22px;
-  background: var(--lg-surface);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  backdrop-filter: blur(20px) saturate(1.4);
-  box-shadow: var(--lg-glass-shadow);
+  padding: 16px 14px 16px 18px;
+  border-radius: 20px;
+  background: var(--ku-card, #ffffff);
+  box-shadow: var(--ku-card-ring, 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.07));
 }
 .toc-head {
   display: flex;
@@ -1392,7 +1390,7 @@ onBeforeUnmount(() => {
 }
 .toc-item.is-active {
   border-left-color: var(--dm-accent, var(--color-accent));
-  background: rgba(91, 122, 74, 0.09);
+  background: rgba(0, 0, 0, 0.05);
   box-shadow: none;
   color: var(--color-ink);
   font-weight: 600;
@@ -1410,10 +1408,8 @@ onBeforeUnmount(() => {
   display: none;
   margin-bottom: 24px;
   border-radius: 18px;
-  background: var(--lg-surface);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: var(--lg-glass-shadow);
+  background: var(--ku-card, #ffffff);
+  box-shadow: var(--ku-card-ring, 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.07));
   overflow: hidden;
 }
 .mobile-toc__head {
@@ -1605,11 +1601,9 @@ onBeforeUnmount(() => {
   margin: 24px 0;
   padding: 16px 22px;
   border-left: 3px solid var(--color-accent);
-  border-radius: 0 16px 16px 0;
-  background: var(--lg-surface);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  box-shadow: var(--lg-glass-shadow);
+  border-radius: 0 14px 14px 0;
+  background: #fafafa;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05);
   color: var(--color-text-secondary);
 }
 .article-prose :deep(blockquote p:last-child) {
@@ -1714,22 +1708,20 @@ onBeforeUnmount(() => {
   flex: 1;
   flex-direction: column;
   border: 0;
-  border-radius: 24px;
-  background: var(--lg-surface);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  backdrop-filter: blur(18px) saturate(1.35);
-  box-shadow: var(--lg-glass-shadow);
-  overflow: visible;
+  border-radius: 20px;
+  background: var(--ku-card, #ffffff);
+  box-shadow: var(--ku-card-ring, 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.07));
+  overflow: hidden;
   text-decoration: none;
   color: inherit;
   transition:
-    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
-    background-color 0.22s var(--md-ease),
-    box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 0.28s var(--ease-kokonut),
+    background-color 0.22s var(--ease-kokonut),
+    box-shadow 0.28s var(--ease-kokonut);
 }
 .related-card:hover {
-  transform: translate3d(0, -4px, 0);
-  background: var(--md-surface-container-lowest);
+  transform: translate3d(0, -3px, 0);
+  background: #ffffff;
   box-shadow: var(--md-elev-2);
 }
 .related-card:active {
@@ -1836,11 +1828,9 @@ onBeforeUnmount(() => {
   margin: 32px auto;
   padding: 56px 32px;
   border: 0;
-  border-radius: 24px;
-  background: var(--lg-surface);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  backdrop-filter: blur(18px) saturate(1.35);
-  box-shadow: var(--lg-glass-shadow);
+  border-radius: 20px;
+  background: var(--ku-card, #ffffff);
+  box-shadow: var(--ku-card-ring, 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.07));
   text-align: center;
 }
 .state-panel h1 {
@@ -1924,13 +1914,13 @@ onBeforeUnmount(() => {
     height: 40px;
     padding: 0 15px 0 13px;
     border-radius: 9999px;
-    background: rgba(250, 249, 245, 0.86);
+    background: rgba(255, 255, 255, 0.94);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
     color: var(--color-ink);
     font-size: 13.5px;
     font-weight: 600;
-    box-shadow: var(--md-elev-2), 0 0 0 1px rgba(20, 20, 19, 0.08);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.09), 0 0 0 1px rgba(0, 0, 0, 0.08);
     transition:
       transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
       background-color 0.18s ease,
@@ -1972,10 +1962,10 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     border-radius: 24px 24px 0 0;
-    background: var(--dm-canvas, var(--color-canvas));
-    box-shadow: var(--md-elev-3);
+    background: var(--dm-canvas, #ffffff);
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.06);
     padding-bottom: max(14px, env(safe-area-inset-bottom));
-    overflow: visible;
+    overflow: hidden;
   }
   .toc-sheet__head {
     display: flex;

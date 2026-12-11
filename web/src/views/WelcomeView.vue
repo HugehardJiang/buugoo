@@ -1489,15 +1489,15 @@ onBeforeUnmount(() => {
 <style scoped>
 /* ===== 根容器与主题变量注入 ===== */
 .dm-site {
-  --dm-canvas: #faf9f5;
-  --dm-canvas-rgb: 250, 249, 245;
+  --dm-canvas: #ffffff;
+  --dm-canvas-rgb: 255, 255, 255;
   --dm-accent: #5b7a4a;
   --dm-accent-rgb: 91, 122, 74;
   --dm-glow-1: #8fa67f;
   --dm-glow-1-rgb: 143, 166, 127;
   --dm-glow-2: #bcd1ca;
   --dm-glow-2-rgb: 188, 209, 202;
-  --dm-radius: 24px;
+  --dm-radius: 20px;
   --dm-heading-font: var(--font-sans);
 
   height: 100%;
@@ -1602,52 +1602,50 @@ onBeforeUnmount(() => {
 .dm-pill--ink {
   background: var(--color-ink);
   color: var(--color-on-dark);
-  box-shadow: 0 0 0 1px var(--color-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 
 .dm-pill--ink:hover {
   background: var(--color-ink-hover);
-  box-shadow: 0 0 0 1px var(--color-ink-hover);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(0, 0, 0, 0.18);
   color: #fff;
 }
 
 .dm-pill--glass {
-  background: rgba(255, 255, 255, 0.42);
+  background: #ffffff;
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.14);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.09);
+}
+
+.dm-pill--glass:hover {
+  background: #fafafa;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.16);
+}
+
+.dm-pill--hero-glass {
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--color-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.09);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
 
-.dm-pill--glass:hover {
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.26);
-}
-
-.dm-pill--hero-glass {
-  background: rgba(255, 255, 255, 0.48);
-  color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.14);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
 .dm-pill--hero-glass:hover {
-  background: rgba(255, 255, 255, 0.84);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.26);
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.18);
 }
 
 .dm-pill--outline {
-  border: 1px solid rgba(20, 20, 19, 0.13);
-  background: rgba(246, 245, 240, 0.62);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #ffffff;
   color: var(--color-ink);
-  box-shadow: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .dm-pill--outline:hover {
-  border-color: rgba(20, 20, 19, 0.24);
-  background: rgba(235, 232, 223, 0.78);
-  box-shadow: none;
+  border-color: rgba(0, 0, 0, 0.18);
+  background: #fafafa;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .dm-pill--light {
@@ -1657,20 +1655,20 @@ onBeforeUnmount(() => {
 }
 
 .dm-pill--light:hover {
-  background: #f5f4ed;
+  background: #f4f4f5;
 }
 
 .dm-pill--dark-glass {
-  background: rgba(255, 255, 255, 0.08);
-  color: #faf9f5;
-  box-shadow: 0 0 0 1px rgba(250, 249, 245, 0.24);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
 
 .dm-pill--dark-glass:hover {
-  background: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 0 0 1px rgba(250, 249, 245, 0.42);
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.42);
 }
 
 .dm-arrow-shift {
@@ -1884,17 +1882,17 @@ onBeforeUnmount(() => {
 }
 
 .dm-hero--has-image .dm-hero__title {
-  color: #faf9f5;
+  color: #ffffff;
 }
 
 .dm-hero--has-image .dm-hero__subtitle {
-  color: rgba(250, 249, 245, 0.84);
+  color: rgba(255, 255, 255, 0.84);
 }
 
 .dm-hero--has-image .dm-pill--hero-glass {
   background: rgba(255, 255, 255, 0.14);
-  color: #faf9f5;
-  box-shadow: 0 0 0 1px rgba(250, 249, 245, 0.34);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.34);
 }
 
 .dm-hero--has-image .dm-pill--hero-glass:hover {
@@ -1988,7 +1986,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   overflow: hidden;
   scroll-snap-align: start;
-  color: #faf9f5;
+  color: #ffffff;
   opacity: 0;
   transform: translate3d(0, 18px, 0);
   transition:
@@ -2066,7 +2064,7 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  color: #faf9f5;
+  color: #ffffff;
 }
 
 .dm-scard__geo {
@@ -2093,7 +2091,7 @@ onBeforeUnmount(() => {
   margin: 10px 0 0;
   font-size: 14px;
   line-height: 1.55;
-  color: rgba(250, 249, 245, 0.76);
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .dm-scard__actions {
@@ -2118,9 +2116,8 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 4px;
   border-radius: 9999px;
-  background: var(--color-card);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
 }
 
 .dm-pager__btn {
@@ -2131,11 +2128,16 @@ onBeforeUnmount(() => {
   height: 36px;
   border-radius: 9999px;
   color: var(--color-ink);
-  transition: background-color 0.18s ease, opacity 0.18s ease;
+  transition: background-color 0.18s var(--ease-kokonut), box-shadow 0.18s var(--ease-kokonut), opacity 0.18s ease, transform 0.18s var(--ease-kokonut);
 }
 
 .dm-pager__btn:hover:not(:disabled) {
-  background: rgba(20, 20, 19, 0.08);
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+
+.dm-pager__btn:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .dm-pager__btn:disabled {
@@ -2256,7 +2258,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-end;
   padding: 24px;
-  color: #faf9f5;
+  color: #ffffff;
 }
 
 .dm-cover-art--obsidian {
@@ -3024,7 +3026,7 @@ onBeforeUnmount(() => {
   background:
     radial-gradient(85% 75% at 88% 18%, rgba(var(--dm-accent-rgb), 0.26) 0%, transparent 64%),
     #17181b;
-  color: #faf9f5;
+  color: #ffffff;
 }
 
 .dm-cblock__eyebrow {
@@ -3056,7 +3058,7 @@ onBeforeUnmount(() => {
 }
 
 .dm-cblock--dark .dm-cblock__subtitle {
-  color: rgba(250, 249, 245, 0.76);
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .dm-cblock__md {
@@ -3067,7 +3069,7 @@ onBeforeUnmount(() => {
 }
 
 .dm-cblock--dark .dm-cblock__md {
-  color: rgba(250, 249, 245, 0.8);
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .dm-cblock__md :deep(p) {

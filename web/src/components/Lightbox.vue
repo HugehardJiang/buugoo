@@ -69,18 +69,18 @@ async function save() {
 .lightbox__name { flex: 1; min-width: 0; overflow: hidden; color: var(--color-on-dark-soft); font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
 .lightbox__btn {
   width: 40px; height: 40px; flex: 0 0 40px; border: 0; border-radius: 9999px;
-  background: rgba(250, 249, 245, .10); color: var(--color-on-dark);
-  transition: background-color var(--motion-fast) var(--md-ease), color var(--motion-fast) var(--md-ease), transform var(--motion-fast) var(--md-ease);
+  background: rgba(255, 255, 255, .10); color: var(--color-on-dark);
+  transition: background-color var(--motion-fast) var(--ease-kokonut), color var(--motion-fast) var(--ease-kokonut), transform var(--motion-fast) var(--ease-kokonut);
 }
-.lightbox__btn:hover { background: rgba(250, 249, 245, .20); color: #fff; }
-.lightbox__btn:active { background: rgba(250, 249, 245, .28); transform: scale(.94); }
+.lightbox__btn:hover { background: rgba(255, 255, 255, .20); color: #fff; }
+.lightbox__btn:active { background: rgba(255, 255, 255, .28); transform: scale(.94); }
 .lightbox__img {
   max-width: 100%; max-height: 100%; border-radius: 24px; background: #fff; object-fit: contain;
   box-shadow: 0 24px 64px rgba(0, 0, 0, .38);
 }
 .lightbox__msg { color: var(--color-on-dark-soft); font-size: 14px; }
 .lightbox__spin {
-  width: 28px; height: 28px; border: 2px solid rgba(250, 249, 245, .25); border-top-color: var(--color-on-dark); border-radius: 50%;
+  width: 28px; height: 28px; border: 2px solid rgba(255, 255, 255, .25); border-top-color: var(--color-on-dark); border-radius: 50%;
   animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }

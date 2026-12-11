@@ -73,14 +73,10 @@ function submit() {
 
 <template>
   <main class="auth">
-    <div class="auth-bg" aria-hidden="true">
-      <div class="auth-bg__cloud auth-bg__cloud--a" />
-      <div class="auth-bg__cloud auth-bg__cloud--b" />
-      <div class="auth-bg__cloud auth-bg__cloud--c" />
-    </div>
+    <div class="auth-bg" aria-hidden="true" />
 
     <div v-if="isMulti" class="auth-top">
-      <RouterLink to="/welcome" class="back" data-glass="clear">
+      <RouterLink to="/welcome" class="back">
         <Icon name="chevron" :size="14" class="back__ico" />
         <span>了解{{ siteName }}</span>
       </RouterLink>
@@ -97,7 +93,8 @@ function submit() {
       </Transition>
       <p class="muted lede">记得你说过的事，也会在合适的时候问候你。</p>
 
-      <form class="auth-card" data-glass="card-live" @submit.prevent="submit">
+      <div class="ku-tray auth-tray">
+        <form class="ku-tray__card auth-card" @submit.prevent="submit">
         <div v-if="canRegister" class="type-switch tabs" role="tablist">
           <button type="button" role="tab" :aria-selected="tab === 'login'" :class="{ 'is-active': tab === 'login' }" @click="tab = 'login'">登录</button>
           <button type="button" role="tab" :aria-selected="tab === 'register'" :class="{ 'is-active': tab === 'register' }" @click="tab = 'register'">注册</button>
@@ -150,7 +147,8 @@ function submit() {
             :sweep="authSweep"
           />
         </div>
-      </form>
+        </form>
+      </div>
     </div>
   </main>
 </template>
@@ -165,63 +163,19 @@ function submit() {
   justify-content: center;
   overflow-x: hidden;
   padding: 76px var(--mobile-gutter) 48px;
-  background: var(--color-canvas);
+  background: #ffffff;
 }
 
-/* 与新版首页一脉相承的布谷橄榄/青雾大气径向光晕 */
+/* Kokonut UI 极简微网格与纯净高对比画布 */
 .auth-bg {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  overflow: hidden;
-  background:
-    radial-gradient(110% 85% at 50% 42%, rgba(250, 249, 245, .72) 0%, rgba(250, 249, 245, .2) 64%, transparent 100%),
-    linear-gradient(
-      180deg,
-      rgba(188, 209, 202, .44) 0%,
-      rgba(143, 166, 127, .24) 44%,
-      rgba(188, 209, 202, .24) 76%,
-      var(--color-canvas) 100%
-    );
-}
-
-.auth-bg__cloud {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(88px);
-  animation: auth-cloud-drift 18s ease-in-out infinite alternate;
-}
-
-.auth-bg__cloud--a {
-  top: -14%;
-  left: -10%;
-  width: 56vw;
-  height: 52vh;
-  background: radial-gradient(circle, rgba(188, 209, 202, .72) 0%, rgba(188, 209, 202, 0) 70%);
-}
-
-.auth-bg__cloud--b {
-  top: -8%;
-  right: -12%;
-  width: 58vw;
-  height: 56vh;
-  background: radial-gradient(circle, rgba(143, 166, 127, .5) 0%, rgba(143, 166, 127, 0) 72%);
-  animation-delay: -6s;
-}
-
-.auth-bg__cloud--c {
-  bottom: -6%;
-  left: 18%;
-  width: 54vw;
-  height: 44vh;
-  background: radial-gradient(circle, rgba(227, 218, 204, .72) 0%, rgba(227, 218, 204, 0) 72%);
-  animation-delay: -11s;
-}
-
-@keyframes auth-cloud-drift {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(20px, 14px, 0) scale(1.05); }
+  background-image: radial-gradient(rgba(0, 0, 0, .06) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 0%, transparent 80%);
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 0%, transparent 80%);
 }
 
 .auth-top {
@@ -235,22 +189,21 @@ function submit() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 36px;
-  padding: 0 15px 0 11px;
+  height: 34px;
+  padding: 0 14px 0 10px;
   border-radius: 9999px;
-  border: 1px solid rgba(20, 20, 19, .12);
-  background: rgba(255, 255, 255, .58);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  border: 0;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .09);
   color: var(--color-ink);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
-  transition: background-color .18s var(--ease-editorial), border-color .18s var(--ease-editorial);
+  transition: background-color .15s var(--ease-kokonut), box-shadow .15s var(--ease-kokonut);
 }
 
 .back:hover {
-  background: rgba(255, 255, 255, .86);
-  border-color: rgba(20, 20, 19, .24);
+  background: #f4f4f5;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 1px rgba(0, 0, 0, .15);
 }
 
 .back__ico {
@@ -272,19 +225,19 @@ function submit() {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .brand img {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
 }
 
 .brand strong {
   font-family: var(--font-sans);
-  font-size: 18px;
-  font-weight: 500;
+  font-size: 17.5px;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1;
   color: var(--color-ink);
@@ -293,8 +246,8 @@ function submit() {
 .auth-title {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: clamp(32px, 4.6vw, 44px);
-  font-weight: 500;
+  font-size: clamp(30px, 4.4vw, 40px);
+  font-weight: 600;
   line-height: 1.14;
   letter-spacing: -0.03em;
   text-align: center;
@@ -304,26 +257,24 @@ function submit() {
 }
 
 .lede {
-  margin: 12px 0 30px;
+  margin: 10px 0 26px;
   max-width: 360px;
-  font-size: 15.5px;
-  line-height: 1.65;
+  font-size: 15px;
+  line-height: 1.6;
   text-align: center;
+}
+
+.auth-tray {
+  width: 100%;
 }
 
 .auth-card {
   width: 100%;
-  padding: 32px 30px 30px;
-  border: 0;
-  border-radius: 28px;
-  background: rgba(255, 255, 255, .9);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--md-elev-3), 0 0 0 1px rgba(20, 20, 19, .06);
+  padding: 26px 24px 24px;
 }
 
 .tabs {
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 
 .submit-wrap {
@@ -333,8 +284,7 @@ function submit() {
 }
 
 .auth-action-btn {
-  background: var(--color-ink);
-  color: var(--color-on-dark);
+  width: 100%;
 }
 
 @media (max-width: 640px) {
@@ -346,14 +296,7 @@ function submit() {
     left: 16px;
   }
   .auth-card {
-    padding: 24px 20px 22px;
-    border-radius: 28px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-bg__cloud {
-    animation: none;
+    padding: 22px 18px 20px;
   }
 }
 </style>

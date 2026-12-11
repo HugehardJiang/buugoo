@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
         </RouterLink>
 
         <nav ref="navRef" class="dm-nav" aria-label="主导航">
-          <span class="dm-nav__indicator" :style="indicatorStyle" data-glass-highlight aria-hidden="true" />
+          <span class="dm-nav__indicator" :style="indicatorStyle" aria-hidden="true" />
           <template v-for="(item, idx) in publicHomeConfig.header.nav_links" :key="`nav-${idx}-${item.label}`">
             <button
               v-if="resolvePublicLink(item.url).kind === 'hash'"
@@ -496,12 +496,12 @@ onBeforeUnmount(() => {
   pointer-events: none;
   background: linear-gradient(
     to bottom,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.98) 0%,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.96) 58%,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.86) 82%,
-    rgba(var(--dm-canvas-rgb, 250, 249, 245), 0) 100%
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.98) 0%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.96) 58%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.86) 82%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0) 100%
   );
-  transition: opacity 0.34s var(--md-ease);
+  transition: opacity 0.34s var(--ease-kokonut, var(--md-ease));
 }
 
 .dm-header__blur-layer {
@@ -556,8 +556,8 @@ onBeforeUnmount(() => {
 .dm-header--no-blur.is-scrolled,
 .dm-header--no-blur.is-open,
 .dm-header--no-blur:not(.dm-header--transparent) {
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.94);
-  border-bottom: 1px solid rgba(20, 20, 19, 0.08);
+  background: rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.94);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 }
 
 .dm-header__inner {
@@ -645,13 +645,10 @@ onBeforeUnmount(() => {
   left: 0;
   height: 34px;
   border-radius: 9999px;
-  background: rgba(20, 20, 19, 0.065);
-  box-shadow: none;
+  background: rgba(0, 0, 0, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
   pointer-events: none;
   z-index: 0;
-}
-.dm-nav[data-glass-moving] .dm-nav__indicator {
-  opacity: 0 !important;
 }
 
 .dm-nav__item {
@@ -675,12 +672,12 @@ onBeforeUnmount(() => {
 }
 
 .dm-nav__item:hover:not(.is-active) {
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.65);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.08);
+  background: rgba(0, 0, 0, 0.035);
+  box-shadow: none;
 }
 
 .dm-nav__item:active {
-  transform: scale(0.972);
+  transform: scale(0.97);
 }
 
 .dm-nav__item.is-active {
@@ -727,27 +724,27 @@ onBeforeUnmount(() => {
 .dm-pill--ink {
   background: var(--color-ink);
   color: var(--color-on-dark);
-  box-shadow: 0 0 0 1px var(--color-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 
 .dm-pill--ink:hover {
   background: var(--color-ink-hover);
-  box-shadow: 0 0 0 1px var(--color-ink-hover);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(0, 0, 0, 0.18);
   color: #fff;
 }
 
 .dm-pill--glass {
-  background: rgba(235, 232, 223, 0.66);
+  background: #ffffff;
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.09);
 }
 
 .dm-pill--glass:hover {
-  background: rgba(228, 224, 213, 0.86);
-  box-shadow: 0 0 0 1px rgba(20, 20, 19, 0.2);
+  background: #fafafa;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.16);
 }
 
-/* 移动端毛玻璃抽屉 */
+/* 移动端抽屉 */
 .dm-drawer {
   position: absolute;
   top: 64px;
@@ -755,11 +752,11 @@ onBeforeUnmount(() => {
   right: 0;
   z-index: 2;
   padding: 16px 20px 24px;
-  background: rgba(var(--dm-canvas-rgb, 250, 249, 245), 0.95);
+  background: rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.96);
   -webkit-backdrop-filter: blur(22px);
   backdrop-filter: blur(22px);
-  border-bottom: 1px solid rgba(20, 20, 19, 0.08);
-  box-shadow: 0 18px 40px rgba(20, 20, 19, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
 }
 
 .dm-drawer__nav {

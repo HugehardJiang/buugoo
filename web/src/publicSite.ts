@@ -32,7 +32,7 @@ export function buildDefaultHomeConfig(siteName: string, fallbackTitle: string, 
 
   return {
     theme: {
-      canvas_color: '#faf9f5',
+      canvas_color: '#ffffff',
       accent_color: '#5b7a4a',
       hero_glow_primary: '#8fa67f',
       hero_glow_secondary: '#bcd1ca',
@@ -402,7 +402,7 @@ export function hexToRgbTuple(hex: string): string {
   const clean = hex.replace('#', '')
   const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean
   const num = Number.parseInt(full, 16)
-  if (Number.isNaN(num)) return '250, 249, 245'
+  if (Number.isNaN(num)) return '255, 255, 255'
   const r = (num >> 16) & 255
   const g = (num >> 8) & 255
   const b = num & 255
@@ -417,7 +417,7 @@ export const publicCardRadius = computed(() => {
 
 export const publicThemeStyle = computed(() => {
   const t = publicHomeConfig.value.theme
-  const canvas = safeHexColor(t.canvas_color, '#faf9f5')
+  const canvas = safeHexColor(t.canvas_color, '#ffffff')
   const accent = safeHexColor(t.accent_color, '#5b7a4a')
   const glow1 = safeHexColor(t.hero_glow_primary, '#8fa67f')
   const glow2 = safeHexColor(t.hero_glow_secondary, '#bcd1ca')

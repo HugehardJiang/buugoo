@@ -130,17 +130,16 @@ async function compact() {
 <style scoped>
 .meter {
   display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px 0 8px;
-  border: 0; border-radius: 9999px; background: rgba(235, 232, 222, .86);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border: 0; border-radius: 9999px; background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .08);
   color: var(--color-ink); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums;
-  transition: background-color .18s var(--md-ease), color .18s ease, box-shadow .18s ease;
+  transition: background-color .16s var(--ease-kokonut), color .16s ease, box-shadow .16s ease;
 }
-.meter:hover { background: var(--md-surface-container-high); color: var(--color-ink); box-shadow: var(--md-elev-1); }
+.meter:hover { background: #f4f4f5; color: var(--color-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 1px rgba(0, 0, 0, .14); }
 .meter--grouped {
-  height: 30px; padding: 0 10px 0 7px; background: transparent;
-  -webkit-backdrop-filter: none; backdrop-filter: none;
+  height: 28px; padding: 0 10px 0 7px; background: transparent; box-shadow: none;
 }
-.meter--grouped:hover { background: rgba(20, 20, 19, .055); box-shadow: none; }
+.meter--grouped:hover { background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 1px rgba(0, 0, 0, .06); }
 .meter--grouped.is-warn { background: rgba(243, 227, 195, .65); }
 .meter--grouped.is-full { background: var(--color-danger-tint); }
 .meter.is-warn:not(.meter--grouped) { background: rgba(243, 227, 195, .92); }

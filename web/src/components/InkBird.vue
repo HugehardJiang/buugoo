@@ -45,8 +45,8 @@ defineProps<{ label?: string }>()
 .ink-bird__leaf--back { fill-opacity: .5; }
 .ink-bird__legs { fill: none; stroke: var(--color-ink); stroke-width: 1.1; stroke-linecap: round; }
 .ink-bird__body { fill: var(--color-ink); fill-opacity: .9; }
-.ink-bird__marks path { fill: none; stroke: var(--color-canvas, #faf9f5); stroke-width: .9; stroke-linecap: round; }
-.ink-bird__eye { fill: var(--color-canvas, #faf9f5); }
+.ink-bird__marks path { fill: none; stroke: var(--color-canvas, #ffffff); stroke-width: .9; stroke-linecap: round; }
+.ink-bird__eye { fill: var(--color-canvas, #ffffff); }
 /* 时不时歪头张望：以脚为支点轻轻转一下，大部分时间静止。 */
 .ink-bird__bird { transform-origin: 44px 43px; animation: ink-look 4.2s ease-in-out infinite; }
 .ink-bird__dots circle { fill: var(--color-accent); opacity: .2; animation: ink-dot 1.5s ease-in-out infinite; }
