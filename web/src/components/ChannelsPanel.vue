@@ -6,6 +6,8 @@ import { refreshChannels } from '../channelState'
 import { shortWhen } from '../format'
 import { session } from '../session'
 import { toast } from '../toast'
+import CopyPill from './CopyPill.vue'
+import StackedEmptyState from './StackedEmptyState.vue'
 
 const name = computed(() => session.meta?.name ?? '布谷')
 const chans = ref<ChannelInfo[]>([])
@@ -25,6 +27,7 @@ const codeChans = computed(() => chans.value.filter((c) => c.name !== 'weixin'))
 const codeBindings = computed(() => bindings.value.filter((b) => b.channel !== 'weixin'))
 const login = computed(() => weixin.value?.login ?? null)
 const scanning = computed(() => !weixin.value?.account && !!login.value && (login.value.status === 'wait' || login.value.status === 'scaned'))
+const connectedCount = computed(() => (weixin.value?.account ? 1 : 0) + codeBindings.value.length)
 
 const loaded = ref(false)
 
@@ -97,73 +100,100 @@ onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
-  <p v-if="loaded && !chans.length" class="form-flash">管理员还没有开启聊天软件接入。</p>
-  <section v-else-if="chans.length" id="channels" class="panel panel--inset">
-    <p class="muted intro">
-      在{{ chans.map((c) => c.label).join('、') }}里也能找{{ name }}聊天，网页上聊过的事{{ name }}都记得，聊天记录在网页的对话列表里也能看到。
-      提醒和定时任务也会发到那里。
-    </p>
-
-    <div v-if="hasWeixin" class="block">
-      <div class="block__head">
-        <span class="dot" :class="{ 'is-on': weixin?.account }" />
-        <span class="block__name">微信</span>
-        <span class="caption">
-          {{ weixin?.account ? `已连接 · ${shortWhen(weixin.account.login_at)}` : '未连接' }}
+  <StackedEmptyState
+    v-if="loaded && !chans.length"
+    icon="link"
+    tint="accent"
+    title="暂未开启聊天软件接入"
+    description="管理员开启微信、QQ 或 Telegram 接入后，可以在这里一键扫码或绑定"
+  />
+  <section v-else-if="chans.length" id="channels" class="ku-tray ch-tray">
+    <header class="ku-tray__head ch-band">
+      <span class="ch-band__left">
+        <span class="dot" :class="{ 'is-on': connectedCount > 0, 'is-pulse': scanning }" />
+        <span class="ch-band__status">
+          {{ connectedCount > 0 ? `已接入 ${connectedCount} 个外部聊天` : scanning ? '等待微信扫码确认' : '待连接外部聊天' }}
         </span>
-        <span class="spacer" />
-        <button v-if="weixin?.account" type="button" class="btn btn-ghost btn-sm" @click="disconnectWeixin">断开</button>
+      </span>
+      <div class="ch-band__tags">
+        <span v-for="c in chans" :key="c.name" class="badge-pill">{{ c.label }}</span>
       </div>
-      <p v-if="weixin?.account?.error" class="caption err">收消息出错：{{ weixin.account.error }}</p>
-      <template v-if="!weixin?.account">
-        <p v-if="weixin?.notice" class="caption notice">{{ weixin.notice }}</p>
+    </header>
+    <div class="ku-tray__card ch-card">
+      <p class="muted intro">
+        在{{ chans.map((c) => c.label).join('、') }}里也能找{{ name }}聊天，网页上聊过的事{{ name }}都记得，聊天记录在网页的对话列表里也能看到。
+        提醒和定时任务也会发到那里。
+      </p>
+
+      <div v-if="hasWeixin" class="block">
+        <div class="block__head">
+          <span class="dot" :class="{ 'is-on': weixin?.account }" />
+          <span class="block__name">微信</span>
+          <span class="caption">
+            {{ weixin?.account ? `已连接 · ${shortWhen(weixin.account.login_at)}` : '未连接' }}
+          </span>
+          <span class="spacer" />
+          <button v-if="weixin?.account" type="button" class="btn btn-ghost btn-sm" @click="disconnectWeixin">断开</button>
+        </div>
+        <p v-if="weixin?.account?.error" class="caption err">收消息出错：{{ weixin.account.error }}</p>
+        <template v-if="!weixin?.account">
+          <p v-if="weixin?.notice" class="caption notice">{{ weixin.notice }}</p>
+          <Transition name="fade" mode="out-in">
+            <div v-if="scanning && login?.qrcode" key="qr" class="wx">
+              <img :src="login.qrcode" alt="微信登录二维码" width="180" height="180" />
+              <div class="wx__how">
+                <p class="caption">{{ login.status === 'scaned' ? '已扫码，请在手机上确认' : '用自己的手机微信扫一扫' }}</p>
+                <p class="caption">连接后，在微信里找到 ClawBot 的对话就能和{{ name }}聊天。手机微信需要是最新版。</p>
+              </div>
+            </div>
+            <div v-else key="btn" class="wx-btn">
+              <p v-if="login?.status === 'expired'" class="caption">二维码过期了，重新获取一个</p>
+              <p v-else-if="login?.status === 'error'" class="caption err">{{ login.error }}</p>
+              <button class="btn btn-primary" :disabled="starting" @click="connectWeixin">{{ starting ? '正在获取二维码' : '扫码连接微信' }}</button>
+            </div>
+          </Transition>
+        </template>
+        <p v-else class="caption">在微信里找到 ClawBot 的对话，直接聊天就行；发「新对话」换个话题。</p>
+      </div>
+
+      <div v-if="codeChans.length" class="block">
+        <p class="block__name">{{ codeChans.map((c) => c.label).join(' / ') }}</p>
+        <TransitionGroup v-if="codeBindings.length" tag="ul" name="list" class="list">
+          <li v-for="b in codeBindings" :key="b.id" class="item">
+            <span class="badge-pill">{{ b.label }}</span>
+            <span class="item__name">{{ b.peer_name || '已绑定' }}</span>
+            <span class="caption">{{ b.last_message_at ? `最近聊天 ${shortWhen(b.last_message_at)}` : '还没聊过' }}</span>
+            <span class="spacer" />
+            <button type="button" class="btn btn-ghost btn-sm" @click="unbind(b)">解绑</button>
+          </li>
+        </TransitionGroup>
+
         <Transition name="fade" mode="out-in">
-          <div v-if="scanning && login?.qrcode" key="qr" class="wx">
-            <img :src="login.qrcode" alt="微信登录二维码" width="180" height="180" />
-            <div class="wx__how">
-              <p class="caption">{{ login.status === 'scaned' ? '已扫码，请在手机上确认' : '用自己的手机微信扫一扫' }}</p>
-              <p class="caption">连接后，在微信里找到 ClawBot 的对话就能和{{ name }}聊天。手机微信需要是最新版。</p>
+          <div v-if="code" key="code" class="code">
+            <div class="code__left">
+              <div class="code__value" aria-label="绑定码">{{ code }}</div>
+              <CopyPill :value="code" prefix="#" label="绑定码" compact />
+            </div>
+            <div class="code__how">
+              <p v-for="c in codeChans" :key="c.name" class="caption">{{ c.label }}：{{ howTo(c) }}</p>
+              <p class="caption">{{ leftText }} 后失效，只能用一次</p>
             </div>
           </div>
-          <div v-else key="btn" class="wx-btn">
-            <p v-if="login?.status === 'expired'" class="caption">二维码过期了，重新获取一个</p>
-            <p v-else-if="login?.status === 'error'" class="caption err">{{ login.error }}</p>
-            <button class="btn btn-primary" :disabled="starting" @click="connectWeixin">{{ starting ? '正在获取二维码' : '扫码连接微信' }}</button>
+          <div v-else key="btn" class="actions">
+            <button class="btn" @click="newCode">{{ codeBindings.length ? '再绑定一个' : '生成绑定码' }}</button>
           </div>
         </Transition>
-      </template>
-      <p v-else class="caption">在微信里找到 ClawBot 的对话，直接聊天就行；发「新对话」换个话题。</p>
-    </div>
-
-    <div v-if="codeChans.length" class="block">
-      <p class="block__name">{{ codeChans.map((c) => c.label).join(' / ') }}</p>
-      <TransitionGroup v-if="codeBindings.length" tag="ul" name="list" class="list">
-        <li v-for="b in codeBindings" :key="b.id" class="item">
-          <span class="badge-pill">{{ b.label }}</span>
-          <span class="item__name">{{ b.peer_name || '已绑定' }}</span>
-          <span class="caption">{{ b.last_message_at ? `最近聊天 ${shortWhen(b.last_message_at)}` : '还没聊过' }}</span>
-          <span class="spacer" />
-          <button type="button" class="btn btn-ghost btn-sm" @click="unbind(b)">解绑</button>
-        </li>
-      </TransitionGroup>
-
-      <Transition name="fade" mode="out-in">
-        <div v-if="code" key="code" class="code">
-          <div class="code__value" aria-label="绑定码">{{ code }}</div>
-          <div class="code__how">
-            <p v-for="c in codeChans" :key="c.name" class="caption">{{ c.label }}：{{ howTo(c) }}</p>
-            <p class="caption">{{ leftText }} 后失效，只能用一次</p>
-          </div>
-        </div>
-        <div v-else key="btn" class="actions">
-          <button class="btn" @click="newCode">{{ codeBindings.length ? '再绑定一个' : '生成绑定码' }}</button>
-        </div>
-      </Transition>
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
+.ch-band { min-height: 36px; padding: 4px 12px 6px; }
+.ch-band__left { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.ch-band__status { font-size: 13px; font-weight: 600; color: var(--color-ink); white-space: nowrap; }
+.ch-band__tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ch-card { padding: 18px 20px; }
 .intro { margin: 0 0 14px; }
 .block { padding: 14px 0; border-top: 1px solid var(--color-divider); }
 .block__head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
@@ -172,6 +202,8 @@ onBeforeUnmount(() => clearInterval(timer))
 .block > .caption { margin: 8px 0 0; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-hairline-strong); transition: background-color .3s ease; }
 .dot.is-on { background: var(--color-success); box-shadow: 0 0 0 3px var(--color-success-tint); }
+.dot.is-pulse { background: #0284c7; box-shadow: 0 0 0 3px rgba(14, 165, 233, .18); animation: ch-pulse 1.6s ease-in-out infinite; }
+@keyframes ch-pulse { 50% { opacity: .45; } }
 .err { color: var(--color-danger); }
 .notice { color: var(--color-warning, var(--color-text-secondary)); }
 .wx { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
@@ -185,7 +217,11 @@ onBeforeUnmount(() => clearInterval(timer))
 .spacer { flex: 1; }
 .btn-sm { min-height: 28px; padding: 0 10px; }
 .code { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 16px; border-radius: var(--radius-lg); background: var(--color-canvas-soft); }
-.code__value { font-family: var(--font-mono); font-size: 34px; font-weight: 600; letter-spacing: .18em; color: var(--color-ink); }
-.code__how { display: grid; gap: 4px; }
+.code__left { display: grid; gap: 8px; justify-items: start; }
+.code__value { font-family: var(--font-mono); font-size: 32px; font-weight: 600; letter-spacing: .16em; color: var(--color-ink); line-height: 1.1; }
+.code__how { display: grid; gap: 4px; flex: 1; min-width: 180px; }
 .code__how .caption { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .dot, .dot.is-pulse { animation: none; transition: none; }
+}
 </style>

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { api, ApiError, type Quota } from '../api'
 import Avatar from '../components/Avatar.vue'
 import MemberPanel from '../components/MemberPanel.vue'
+import RollingNumber from '../components/RollingNumber.vue'
 import TopBlur from '../components/TopBlur.vue'
 import { copyDiagnostics } from '../diag'
 import { dateTime, mtok } from '../format'
@@ -144,26 +145,43 @@ function percent(used: number, limit: number) {
 
         <MemberPanel v-if="billing" />
 
-        <section v-else-if="quota" class="panel panel--inset">
-          <h2>今日用量</h2>
-          <dl class="metrics">
-            <div class="metric">
-              <dt>消息</dt>
-              <dd>{{ limitText('messages', quota.messages, quota.messages_limit) }}</dd>
-              <div v-if="quota.messages_limit" class="workspace-progress"><i :style="{ width: percent(quota.messages, quota.messages_limit) + '%' }" /></div>
-            </div>
-            <div class="metric">
-              <dt>Token</dt>
-              <dd>{{ limitText('tokens', quota.tokens, quota.tokens_limit) }}</dd>
-              <div v-if="quota.tokens_limit" class="workspace-progress"><i :style="{ width: percent(quota.tokens, quota.tokens_limit) + '%' }" /></div>
-            </div>
-            <div v-if="quota.searches_limit" class="metric">
-              <dt>联网搜索</dt>
-              <dd>{{ quota.searches }} / {{ quota.searches_limit }} 次</dd>
-              <div class="workspace-progress"><i :style="{ width: percent(quota.searches, quota.searches_limit) + '%' }" /></div>
-            </div>
-          </dl>
-          <p class="caption">按 {{ quota.day }} 统计，token 以百万为单位<template v-if="!quota.messages_limit && !quota.tokens_limit">，当前不限量</template><template v-else-if="quota.exempt">，管理员不受限额限制</template>。</p>
+        <section v-else-if="quota" class="ku-tray quota-tray">
+          <header class="ku-tray__head quota-tray__head">
+            <h2>今日用量</h2>
+            <span class="badge-pill">{{ quota.day }}</span>
+          </header>
+          <div class="ku-tray__card quota-tray__card">
+            <dl class="metrics">
+              <div class="metric">
+                <dt>消息</dt>
+                <dd>
+                  <RollingNumber :value="quota.messages" />
+                  <template v-if="quota.messages_limit"> / <RollingNumber :value="quota.messages_limit" /></template> 条
+                </dd>
+                <div v-if="quota.messages_limit" class="bayer-progress">
+                  <div class="bayer-progress__free" />
+                  <div class="bayer-progress__fill" :class="{ 'is-high': percent(quota.messages, quota.messages_limit) >= 90 }" :style="{ width: percent(quota.messages, quota.messages_limit) + '%' }" />
+                </div>
+              </div>
+              <div class="metric">
+                <dt>Token（百万）</dt>
+                <dd>{{ limitText('tokens', quota.tokens, quota.tokens_limit) }}</dd>
+                <div v-if="quota.tokens_limit" class="bayer-progress">
+                  <div class="bayer-progress__free" />
+                  <div class="bayer-progress__fill" :class="{ 'is-high': percent(quota.tokens, quota.tokens_limit) >= 90 }" :style="{ width: percent(quota.tokens, quota.tokens_limit) + '%' }" />
+                </div>
+              </div>
+              <div v-if="quota.searches_limit" class="metric">
+                <dt>联网搜索</dt>
+                <dd><RollingNumber :value="quota.searches" /> / <RollingNumber :value="quota.searches_limit" /> 次</dd>
+                <div class="bayer-progress">
+                  <div class="bayer-progress__free" />
+                  <div class="bayer-progress__fill" :class="{ 'is-high': percent(quota.searches, quota.searches_limit) >= 90 }" :style="{ width: percent(quota.searches, quota.searches_limit) + '%' }" />
+                </div>
+              </div>
+            </dl>
+            <p class="caption">按 {{ quota.day }} 统计，token 以百万为单位<template v-if="!quota.messages_limit && !quota.tokens_limit">，当前不限量</template><template v-else-if="quota.exempt">，管理员不受限额限制</template>。</p>
+          </div>
         </section>
 
         <section v-if="isMulti" class="panel panel--inset">
@@ -224,18 +242,35 @@ function percent(used: number, limit: number) {
 .nick { margin-top: 14px; max-width: 480px; }
 .nick__row { display: flex; gap: 8px; margin-top: 6px; }
 .nick__row .text-input { flex: 1; min-width: 0; }
+.quota-tray { margin-bottom: 18px; }
+.quota-tray__head { min-height: 36px; padding: 4px 12px 6px; }
+.quota-tray__head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink); }
+.quota-tray__card { padding: 16px 18px; }
 .metrics {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;
-  margin: 14px 0 14px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;
+  margin: 0 0 12px;
 }
 .metric {
-  display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; padding: 16px 18px;
-  border: 0; border-radius: 18px;
-  background: var(--md-surface-container-lowest); font-size: 14px;
+  display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; padding: 14px 16px;
+  border: 0; border-radius: 14px;
+  background: #fafafa; font-size: 14px;
 }
 .metric dt { color: var(--color-text-secondary); }
-.metric dd { margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
-.metric .workspace-progress { grid-column: 1 / -1; height: 5px; }
+.metric dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-ink); }
+.bayer-progress {
+  position: relative; grid-column: 1 / -1; height: 9px; overflow: hidden;
+  border-radius: 5px; background: rgba(24, 24, 27, .05);
+}
+.bayer-progress__free {
+  position: absolute; inset: 0;
+  background-image: radial-gradient(rgba(24, 24, 27, .16) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+.bayer-progress__fill {
+  position: relative; height: 100%; border-radius: inherit;
+  background: var(--color-accent); transition: width 500ms var(--ease-kokonut);
+}
+.bayer-progress__fill.is-high { background: var(--color-warning); }
 .actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .diag {
   display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; padding-top: 16px;

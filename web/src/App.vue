@@ -76,8 +76,86 @@ const filteredConvs = computed(() => {
 const extConvs = computed(() => filteredConvs.value.filter((c) => !!c.channel))
 const webConvs = computed(() => filteredConvs.value.filter((c) => !c.channel))
 const extOpen = ref(true)
+
+// Kokonut chat-history：按 今天 / 昨天 / 近 7 天 / 更早 自动分组
+const webGroups = computed(() => {
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const yesterdayStart = todayStart - 86400000
+  const weekStart = todayStart - 6 * 86400000
+  const buckets: { key: string; label: string; items: typeof webConvs.value }[] = [
+    { key: 'today', label: '今天', items: [] },
+    { key: 'yesterday', label: '昨天', items: [] },
+    { key: 'week', label: '近 7 天', items: [] },
+    { key: 'earlier', label: '更早', items: [] },
+  ]
+  for (const c of webConvs.value) {
+    const ts = Date.parse(c.last_message_at || c.created_at) || 0
+    if (ts >= todayStart) buckets[0]!.items.push(c)
+    else if (ts >= yesterdayStart) buckets[1]!.items.push(c)
+    else if (ts >= weekStart) buckets[2]!.items.push(c)
+    else buckets[3]!.items.push(c)
+  }
+  return buckets.filter((b) => b.items.length > 0)
+})
+
+// 新生成标题打字机渐现（28ms/字 + 结尾闪烁光标）
+const seenTitles = new Map<number, string>()
+let historyBootstrapped = false
+const typingTitles = ref<Record<number, string>>({})
+const typingActiveId = ref<number | null>(null)
+let typeTimer: number | undefined
+
+function runTypewriter(id: number, full: string) {
+  clearInterval(typeTimer)
+  if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    typingActiveId.value = null
+    return
+  }
+  typingActiveId.value = id
+  let i = 0
+  typingTitles.value = { ...typingTitles.value, [id]: '' }
+  typeTimer = window.setInterval(() => {
+    i += 1
+    if (i >= full.length) {
+      clearInterval(typeTimer)
+      const next = { ...typingTitles.value }
+      delete next[id]
+      typingTitles.value = next
+      if (typingActiveId.value === id) typingActiveId.value = null
+      return
+    }
+    typingTitles.value = { ...typingTitles.value, [id]: full.slice(0, i) }
+  }, 28)
+}
+
+watch(
+  recentConvs,
+  (list) => {
+    if (!list.length) return
+    if (!historyBootstrapped) {
+      for (const c of list) seenTitles.set(c.id, c.title || '')
+      historyBootstrapped = true
+      return
+    }
+    for (const c of list) {
+      const prev = seenTitles.get(c.id)
+      const cur = c.title || ''
+      if (prev !== undefined && !prev && cur) {
+        runTypewriter(c.id, cur)
+      }
+      seenTitles.set(c.id, cur)
+    }
+  },
+  { deep: true },
+)
+onBeforeUnmount(() => clearInterval(typeTimer))
+
 function convTitle(c: { title: string; channel?: string; character?: { name: string } }) {
   return c.title || (c.channel ? `${channelLabels[c.channel]}里的聊天` : c.character ? `和${c.character.name}聊天` : '新对话')
+}
+function displayConvTitle(c: { id: number; title: string; channel?: string; character?: { name: string } }) {
+  return typingTitles.value[c.id] !== undefined ? typingTitles.value[c.id] : convTitle(c)
 }
 function openConv(id: number) {
   navOpen.value = false
@@ -318,18 +396,25 @@ onBeforeUnmount(() => {
           <button type="button" class="side__sec" :aria-expanded="recentsOpen" @click="recentsOpen = !recentsOpen">
             最近 <Icon name="chevron" :size="11" class="side__caret" :class="{ 'is-closed': !recentsOpen }" />
           </button>
-          <div v-show="recentsOpen" class="side__group">
-            <button
-              v-for="c in webConvs"
-              :key="c.id"
-              type="button"
-              class="side__conv"
-              :class="{ 'is-active': onChat && c.id === activeConvId }"
-              :title="c.character ? `Cosplay · ${c.character.name}：${convTitle(c)}` : convTitle(c)"
-              @click="openConv(c.id)"
-            >
-              <Icon v-if="c.character" name="mask" :size="13" class="side__mask" />{{ convTitle(c) }}
-            </button>
+          <div v-show="recentsOpen" class="side__recents-body">
+            <template v-for="grp in webGroups" :key="grp.key">
+              <p class="side__bucket">{{ grp.label }}</p>
+              <TransitionGroup tag="div" name="list" class="side__group">
+                <button
+                  v-for="c in grp.items"
+                  :key="c.id"
+                  type="button"
+                  class="side__conv"
+                  :class="{ 'is-active': onChat && c.id === activeConvId }"
+                  :title="c.character ? `Cosplay · ${c.character.name}：${convTitle(c)}` : convTitle(c)"
+                  @click="openConv(c.id)"
+                >
+                  <Icon v-if="c.character" name="mask" :size="13" class="side__mask" />
+                  <span class="side__conv-text">{{ displayConvTitle(c) }}</span>
+                  <span v-if="typingActiveId === c.id" class="side__caret-type" aria-hidden="true" />
+                </button>
+              </TransitionGroup>
+            </template>
             <p v-if="!webConvs.length" class="side__empty">{{ recentQuery ? '没有找到' : '还没有对话' }}</p>
           </div>
         </div>
@@ -490,12 +575,24 @@ onBeforeUnmount(() => {
 .side__caret { transform: rotate(90deg); transition: transform .2s var(--ease-kokonut); }
 .side__caret.is-closed { transform: rotate(0deg); }
 .side__scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 10px; }
-.side__group { display: grid; gap: 1px; margin-bottom: 8px; }
+.side__recents-body { display: grid; gap: 2px; }
+.side__bucket {
+  margin: 6px 10px 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em;
+  color: var(--color-tertiary);
+}
+.side__group { display: grid; gap: 1px; margin-bottom: 4px; }
 .side__conv {
-  position: relative; display: block; width: 100%; height: 32px; padding: 0 11px; overflow: hidden; border-radius: 10px; color: var(--color-text-secondary);
-  font-size: 13px; line-height: 32px; text-align: left; white-space: nowrap; text-overflow: ellipsis;
+  position: relative; display: flex; align-items: center; width: 100%; height: 32px; padding: 0 11px; overflow: hidden; border-radius: 10px; color: var(--color-text-secondary);
+  font-size: 13px; line-height: 32px; text-align: left;
   transition: background-color .15s var(--ease-kokonut), color .15s ease;
 }
+.side__conv-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.side__caret-type {
+  display: inline-block; width: 1.5px; height: 13px; margin-left: 2px; border-radius: 1px;
+  background: var(--color-accent); flex-shrink: 0;
+  animation: side-caret-blink 650ms steps(2) infinite;
+}
+@keyframes side-caret-blink { 50% { opacity: 0; } }
 .side__conv:hover { background: var(--md-state-hover); color: var(--color-ink); }
 .side__conv.is-active {
   background: rgba(0, 0, 0, .055); color: var(--color-ink); font-weight: 600;

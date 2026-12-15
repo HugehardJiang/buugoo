@@ -6,6 +6,8 @@ import { api, ApiError, type Reminder, type ReminderInput, type Repeat } from '.
 import { session } from '../session'
 import { toast } from '../toast'
 import Modal from './Modal.vue'
+import StackedEmptyState from './StackedEmptyState.vue'
+import Collapse from './Collapse.vue'
 
 const name = computed(() => session.meta?.name ?? '布谷')
 const reminders = ref<Reminder[]>([])
@@ -34,6 +36,7 @@ const units = [
 // 编辑框。
 const editing = ref(false)
 const editingId = ref<number | null>(null)
+const selectedId = ref<number | null>(null)
 const submitting = ref(false)
 const formError = ref('')
 const form = reactive({ kind: 'remind' as 'remind' | 'task', content: '', time: '', repeat: '' as Repeat, every: 1, unit: 60, cron: '' })
@@ -63,11 +66,27 @@ function openEdit(r: Reminder) {
   editing.value = true
 }
 
-// 解析 Kokonut ai-schedule 迷你日历日期徽章（月份 + 日号）
+// 解析 Kokonut ai-schedule 迷你日历日期徽章与小时时间轴位置
 function calBadge(r: Reminder): { month: string; day: string } {
   const m = r.time.match(/^(\d{4})-(\d{2})-(\d{2})/)
-  if (!m) return { month: 'TIM', day: '—' }
+  if (!m) return { month: '定时', day: '—' }
   return { month: `${Number(m[2])}月`, day: String(Number(m[3])) }
+}
+
+function daySlotMeta(r: Reminder) {
+  const m = r.time.match(/(\d{2}):(\d{2})/)
+  if (!m) return { pct: 38, clock: '按日程', windowLabel: '到点执行' }
+  const h = Number(m[1])
+  const min = Number(m[2])
+  const totalMin = h * 60 + min
+  const pct = Math.min(96, Math.max(4, (totalMin / 1440) * 100))
+  const clock = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`
+  const period = h < 6 ? '凌晨' : h < 12 ? '上午' : h < 18 ? '下午' : '晚上'
+  return { pct, clock, windowLabel: `${period} ${clock}` }
+}
+
+function toggleSelect(id: number) {
+  selectedId.value = selectedId.value === id ? null : id
 }
 
 // 下次时间按服务器时区显示（和编辑框一致）；今年的省略年份。
@@ -203,28 +222,71 @@ async function remove(r: Reminder) {
           <button type="button" class="btn btn-sm" @click="openNew('task')">新建定时任务</button>
         </div>
         <TransitionGroup v-if="reminders.length" tag="ul" name="list" class="reminder-list">
-          <li v-for="r in reminders" :key="r.id" class="reminder" :class="{ 'is-paused': r.paused, 'is-task': r.kind === 'task' }">
-            <div class="cal-badge" :class="{ 'is-active': !r.paused, 'is-task': r.kind === 'task' }" aria-hidden="true">
-              <span class="cal-badge__m">{{ calBadge(r).month }}</span>
-              <span class="cal-badge__d">{{ calBadge(r).day }}</span>
+          <li
+            v-for="r in reminders"
+            :key="r.id"
+            class="reminder-wrap"
+            :class="{ 'is-open': selectedId === r.id }"
+          >
+            <div
+              class="reminder"
+              :class="{ 'is-paused': r.paused, 'is-task': r.kind === 'task' }"
+              role="button"
+              tabindex="0"
+              :aria-expanded="selectedId === r.id"
+              @click="toggleSelect(r.id)"
+              @keydown.enter.prevent="toggleSelect(r.id)"
+            >
+              <div class="cal-badge" :class="{ 'is-active': !r.paused, 'is-task': r.kind === 'task' }" aria-hidden="true">
+                <span class="cal-badge__m">{{ calBadge(r).month }}</span>
+                <span class="cal-badge__d">{{ calBadge(r).day }}</span>
+              </div>
+              <div class="reminder__main">
+                <p class="reminder__text">
+                  <span class="badge-pill" :class="{ 'badge-pill--task': r.kind === 'task' }">{{ r.kind === 'task' ? '定时任务' : '提醒' }}</span>
+                  {{ r.content }}
+                </p>
+                <p class="caption reminder__when">
+                  {{ r.paused ? '已暂停' : `下次 ${nextText(r)}` }}<template v-if="r.repeat"> · {{ r.repeat_label }}</template>
+                </p>
+              </div>
+              <div class="reminder__actions" @click.stop>
+                <button type="button" class="btn btn-ghost btn-sm" @click="openEdit(r)">修改</button>
+                <button v-if="r.repeat" type="button" class="btn btn-ghost btn-sm" @click="pause(r)">{{ r.paused ? '继续' : '暂停' }}</button>
+                <button type="button" class="btn btn-ghost btn-sm" @click="remove(r)">删除</button>
+              </div>
             </div>
-            <div class="reminder__main">
-              <p class="reminder__text">
-                <span class="badge-pill" :class="{ 'badge-pill--task': r.kind === 'task' }">{{ r.kind === 'task' ? '定时任务' : '提醒' }}</span>
-                {{ r.content }}
-              </p>
-              <p class="caption reminder__when">
-                {{ r.paused ? '已暂停' : `下次 ${nextText(r)}` }}<template v-if="r.repeat"> · {{ r.repeat_label }}</template>
-              </p>
-            </div>
-            <div class="reminder__actions">
-              <button type="button" class="btn btn-ghost btn-sm" @click="openEdit(r)">修改</button>
-              <button v-if="r.repeat" type="button" class="btn btn-ghost btn-sm" @click="pause(r)">{{ r.paused ? '继续' : '暂停' }}</button>
-              <button type="button" class="btn btn-ghost btn-sm" @click="remove(r)">删除</button>
-            </div>
+            <Collapse :open="selectedId === r.id">
+              <div class="day-lane">
+                <div class="day-lane__head">
+                  <span class="day-lane__title">当日时间轴定位 · {{ daySlotMeta(r).windowLabel }}</span>
+                  <span class="day-lane__kind">{{ r.kind === 'task' ? '后台执行并将结果发回对话' : '到点轻声提醒' }}</span>
+                </div>
+                <div class="day-lane__track" aria-hidden="true">
+                  <span class="day-lane__ticks">
+                    <i>00:00</i><i>06:00</i><i>12:00</i><i>18:00</i><i>24:00</i>
+                  </span>
+                  <span class="day-lane__rail" />
+                  <span
+                    class="day-lane__pin"
+                    :class="{ 'is-task': r.kind === 'task', 'is-paused': r.paused }"
+                    :style="{ left: `${daySlotMeta(r).pct}%` }"
+                  >
+                    <b>{{ daySlotMeta(r).clock }}</b>
+                  </span>
+                </div>
+              </div>
+            </Collapse>
           </li>
         </TransitionGroup>
-        <p v-else-if="loaded" class="caption empty">现在没有提醒和定时任务</p>
+        <StackedEmptyState
+          v-else-if="loaded"
+          compact
+          icon="clock"
+          tint="orange"
+          title="还没有提醒和定时任务"
+          description="点上方按钮新建，或在聊天里直接告诉布谷什么时候叫你"
+        />
       </div>
     </div>
 
@@ -279,8 +341,8 @@ async function remove(r: Reminder) {
 
 <style scoped>
 .head { min-height: 38px; padding: 2px 12px 4px; }
-.title { margin: 0; font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: var(--color-ink); letter-spacing: -.01em; }
-.head__tz { font-size: 12px; color: var(--color-muted); }
+.title { margin: 0; font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: var(--color-ink); letter-spacing: -.01em; white-space: nowrap; }
+.head__tz { font-size: 12px; color: var(--color-muted); white-space: nowrap; }
 .row { display: flex; align-items: flex-start; gap: 16px; padding-bottom: 16px; }
 .row__text { flex: 1; min-width: 0; }
 .row__title { margin: 0 0 4px; color: var(--color-ink); font-size: 14px; font-weight: 500; }
@@ -288,13 +350,50 @@ async function remove(r: Reminder) {
 .switch { margin-top: 2px; }
 .reminders { padding-top: 16px; border-top: 1px solid rgba(0, 0, 0, .06); }
 .new { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
-.reminder-list { display: grid; gap: 2px; margin: 12px 0 0; padding: 0; list-style: none; }
+.reminder-list { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; }
+.reminder-wrap {
+  border-radius: 14px;
+  transition: background-color 160ms var(--ease-kokonut);
+}
+.reminder-wrap.is-open { background: #fafafa; }
 .reminder {
   display: flex; align-items: center; gap: 12px; padding: 10px 10px;
-  border-radius: 14px; font-size: 13.5px;
+  border-radius: 14px; font-size: 13.5px; cursor: pointer;
   transition: background-color 150ms var(--ease-kokonut), opacity 180ms ease;
 }
 .reminder:hover { background: var(--ku-row-hover); }
+.reminder-wrap.is-open .reminder:hover { background: transparent; }
+.day-lane {
+  margin: 0 10px 10px; padding: 10px 12px; border-radius: 12px;
+  background: #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06);
+}
+.day-lane__head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  margin-bottom: 10px; font-size: 11.5px;
+}
+.day-lane__title { font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.day-lane__kind { color: var(--color-muted); }
+.day-lane__track { position: relative; padding: 18px 0 6px; }
+.day-lane__ticks {
+  position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between;
+  font-size: 10px; color: var(--color-tertiary); font-variant-numeric: tabular-nums;
+}
+.day-lane__ticks i { font-style: normal; }
+.day-lane__rail {
+  display: block; height: 6px; border-radius: 9999px;
+  background: linear-gradient(90deg, #e4e4e7, #f4f4f5 50%, #e4e4e7);
+}
+.day-lane__pin {
+  position: absolute; top: 15px; transform: translateX(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 18px; padding: 0 7px; border-radius: 9999px;
+  background: #ef4444; color: #ffffff; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, .28);
+  transition: left 240ms var(--ease-kokonut);
+}
+.day-lane__pin.is-task { background: var(--color-accent); box-shadow: 0 2px 6px rgba(91, 122, 74, .28); }
+.day-lane__pin.is-paused { background: #a1a1aa; box-shadow: none; }
+.day-lane__pin b { font-weight: 600; }
 .reminder.is-paused { opacity: .55; }
 /* Kokonut ai-schedule 迷你日历日期徽章 */
 .cal-badge {
@@ -303,14 +402,14 @@ async function remove(r: Reminder) {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .08);
 }
 .cal-badge__m {
-  padding: 2px 0; font-size: 8.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.2;
+  padding: 2px 0; font-size: 8.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.2; white-space: nowrap;
   background: #f4f4f5; color: var(--color-muted);
   transition: background-color 200ms ease, color 200ms ease;
 }
 .cal-badge.is-active .cal-badge__m { background: #ef4444; color: #ffffff; }
 .cal-badge.is-active.is-task .cal-badge__m { background: var(--color-accent); color: #ffffff; }
 .cal-badge__d {
-  padding: 2px 0 3px; font-size: 14px; font-weight: 600; line-height: 18px;
+  padding: 2px 0 3px; font-size: 14px; font-weight: 600; line-height: 18px; white-space: nowrap;
   color: var(--color-ink); font-variant-numeric: tabular-nums;
 }
 .reminder__main { flex: 1; min-width: 0; }

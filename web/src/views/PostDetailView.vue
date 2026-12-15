@@ -48,6 +48,31 @@ interface TocItem {
 
 const tocItems = ref<TocItem[]>([])
 const activeTocId = ref('')
+const activeTocIdx = computed(() => {
+  const idx = tocItems.value.findIndex((x) => x.id === activeTocId.value)
+  return idx >= 0 ? idx : 0
+})
+const railHoverY = ref<number | null>(null)
+const railEl = ref<HTMLElement | null>(null)
+
+function onRailMove(e: PointerEvent) {
+  const el = railEl.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  railHoverY.value = e.clientY - r.top
+}
+function onRailLeave() {
+  railHoverY.value = null
+}
+function tickScale(i: number, total: number) {
+  if (railHoverY.value == null || !railEl.value || total <= 1) return 1
+  const h = railEl.value.clientHeight || 180
+  const y = (i / Math.max(1, total - 1)) * h
+  const d = Math.abs(railHoverY.value - y)
+  if (d >= 26) return 1
+  const k = 0.5 * (1 + Math.cos((Math.PI * d) / 26))
+  return 1 + 0.65 * k
+}
 const mobileTocOpen = ref(false)
 const mobileSheetOpen = ref(false)
 const showFloatingToc = ref(false)
@@ -649,26 +674,52 @@ onBeforeUnmount(() => {
               <div ref="proseRef" class="article-prose md" v-html="renderedHtml" />
             </div>
 
-            <!-- 桌面端右侧粘性多级目录 -->
+            <!-- 桌面端右侧粘性多级目录（融合 scroll-index 刻度轨与三态追踪） -->
             <aside v-if="hasToc" class="toc-aside" aria-label="文章目录">
               <div class="toc-card">
                 <div class="toc-head">
                   <span>文章目录</span>
                   <small>{{ tocItems.length }} 节</small>
                 </div>
-                <nav ref="tocListRef" class="toc-list">
-                  <button
-                    v-for="item in tocItems"
-                    :key="`dtoc-${item.id}`"
-                    type="button"
-                    class="toc-item"
-                    :class="[`is-d${item.depth}`, { 'is-active': activeTocId === item.id }]"
-                    :title="item.text"
-                    @click="scrollToHeading(item.id)"
+                <div class="toc-body">
+                  <div
+                    ref="railEl"
+                    class="toc-rail"
+                    aria-hidden="true"
+                    @pointermove="onRailMove"
+                    @pointerleave="onRailLeave"
                   >
-                    <span class="toc-item__text">{{ item.text }}</span>
-                  </button>
-                </nav>
+                    <span class="toc-rail__track" />
+                    <span
+                      v-for="(item, idx) in tocItems"
+                      :key="`rail-${item.id}`"
+                      class="toc-rail__tick"
+                      :class="{
+                        'is-passed': idx < activeTocIdx,
+                        'is-current': idx === activeTocIdx,
+                      }"
+                      :style="{
+                        top: tocItems.length > 1 ? `${(idx / (tocItems.length - 1)) * 100}%` : '0%',
+                        transform: `translateY(-50%) scaleX(${tickScale(idx, tocItems.length).toFixed(2)})`,
+                      }"
+                      @click="scrollToHeading(item.id)"
+                    />
+                  </div>
+                  <nav ref="tocListRef" class="toc-list">
+                    <button
+                      v-for="(item, idx) in tocItems"
+                      :key="`dtoc-${item.id}`"
+                      type="button"
+                      class="toc-item"
+                      :data-state="idx === activeTocIdx ? 'current' : idx < activeTocIdx ? 'passed' : 'ahead'"
+                      :class="[`is-d${item.depth}`, { 'is-active': activeTocId === item.id, 'is-passed': idx < activeTocIdx }]"
+                      :title="item.text"
+                      @click="scrollToHeading(item.id)"
+                    >
+                      <span class="toc-item__text">{{ item.text }}</span>
+                    </button>
+                  </nav>
+                </div>
               </div>
             </aside>
           </div>
@@ -1022,6 +1073,7 @@ onBeforeUnmount(() => {
 }
 .back-pill {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
   height: 36px;
@@ -1030,6 +1082,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
   font-size: 14px;
   font-weight: 500;
+  white-space: nowrap;
   transition:
     background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     color 0.18s ease,
@@ -1182,6 +1235,7 @@ onBeforeUnmount(() => {
 }
 .tag-chip {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   height: 28px;
   padding: 0 12px;
@@ -1191,6 +1245,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
   font-size: 13px;
   text-decoration: none;
+  white-space: nowrap;
   transition: background-color 0.18s var(--md-ease), color 0.18s var(--md-ease);
 }
 .tag-chip:hover {
@@ -1338,13 +1393,55 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--color-muted);
 }
+.toc-body {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+}
+.toc-rail {
+  position: relative;
+  flex: 0 0 12px;
+  min-height: 120px;
+  margin: 8px 0;
+  cursor: pointer;
+}
+.toc-rail__track {
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(20, 20, 19, 0.08);
+}
+.toc-rail__tick {
+  position: absolute;
+  left: 0;
+  width: 8px;
+  height: 2px;
+  border-radius: 9999px;
+  background: rgba(20, 20, 19, 0.22);
+  transform-origin: left center;
+  transition: transform 140ms var(--ease-kokonut, cubic-bezier(0.23, 1, 0.32, 1)), background-color 180ms ease;
+}
+.toc-rail__tick.is-passed {
+  background: rgba(91, 122, 74, 0.45);
+}
+.toc-rail__tick.is-current {
+  width: 11px;
+  height: 2.5px;
+  background: var(--dm-accent, var(--color-accent));
+}
 .toc-list {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
   padding-right: 4px;
-  border-left: 1px solid rgba(20, 20, 19, 0.1);
+  border-left: 1px solid rgba(20, 20, 19, 0.08);
 }
 .toc-item {
   position: relative;
@@ -1387,6 +1484,9 @@ onBeforeUnmount(() => {
 }
 .toc-item:active {
   transform: scale3d(0.985, 0.985, 1);
+}
+.toc-item.is-passed {
+  color: var(--color-muted);
 }
 .toc-item.is-active {
   border-left-color: var(--dm-accent, var(--color-accent));

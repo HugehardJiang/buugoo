@@ -1,14 +1,101 @@
 <script setup lang="ts">
-// 一轮回复中的工具调用过程：联网搜索、读取网页、运行代码。多步全部完成后收叠为堆叠图标胶囊；展开任意步骤时带游走高亮背景框。
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+// AI 工具调用时间线与重叠图标堆叠（1:1 复刻 kokonutui/ai-tool-calls）：
+// 运行中显示线性旋转器、实时 0.1s 计时与竖线展开列表；全部完成后延时 650ms 收叠为彩色圆标堆叠胶囊，点击可展开查看与游走高亮。
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { ToolEvent } from '../api'
 import Icon from '../Icon.vue'
 import Collapse from './Collapse.vue'
 
 const props = defineProps<{ steps: ToolEvent[] }>()
+
 const open = ref<Set<string>>(new Set())
 const focusedId = ref<string>('')
-const groupOpen = ref(false)
+const allDoneInitially = props.steps.length > 0 && props.steps.every((s) => s.status !== 'running')
+// 历史已完成的工具调用默认收起；运行中的工具实时展开，完成后停顿 650ms 再收叠。
+const groupOpen = ref(!allDoneInitially)
+const showSummary = computed(() => props.steps.length > 0 && props.steps.every((s) => s.status !== 'running'))
+
+// 实时计时追踪（仅对运行过的步骤记录毫秒数，挂载即完成的历史步骤不显示虚构耗时）
+const timings = reactive(new Map<string, { start?: number; end?: number }>())
+const nowMs = ref(performance.now())
+let tickTimer: ReturnType<typeof setInterval> | undefined
+let foldTimer: ReturnType<typeof setTimeout> | undefined
+let mounted = false
+
+function syncTimings(list: ToolEvent[]) {
+  const anyRunning = list.some((s) => s.status === 'running')
+  for (const s of list) {
+    const entry = timings.get(s.id)
+    if (!entry) {
+      const fresh = mounted || s.status === 'running'
+      timings.set(s.id, fresh ? { start: performance.now() } : {})
+    } else if (s.status !== 'running' && entry.start !== undefined && entry.end === undefined) {
+      entry.end = performance.now()
+    }
+  }
+  if (anyRunning && !tickTimer) {
+    tickTimer = setInterval(() => {
+      nowMs.value = performance.now()
+    }, 100)
+  } else if (!anyRunning && tickTimer) {
+    clearInterval(tickTimer)
+    tickTimer = undefined
+  }
+}
+
+watch(
+  () => props.steps.map((s) => `${s.id}:${s.status}`).join('|'),
+  () => syncTimings(props.steps),
+  { immediate: true },
+)
+
+watch(
+  showSummary,
+  (done) => {
+    clearTimeout(foldTimer)
+    if (!done) {
+      groupOpen.value = true
+      return
+    }
+    if (!mounted) {
+      groupOpen.value = false
+      return
+    }
+    foldTimer = setTimeout(() => {
+      groupOpen.value = false
+    }, 650)
+  },
+  { immediate: true },
+)
+
+mounted = true
+
+function elapsedMs(id: string) {
+  const entry = timings.get(id)
+  if (!entry || entry.start === undefined) return undefined
+  return (entry.end ?? Math.max(nowMs.value, entry.start)) - entry.start
+}
+
+const totalMs = computed(() => {
+  if (!props.steps.length) return undefined
+  let sum = 0
+  for (const s of props.steps) {
+    const ms = elapsedMs(s.id)
+    if (ms === undefined) return undefined
+    sum += ms
+  }
+  return sum
+})
+
+function fmtSec(ms: number) {
+  return `${(ms / 1000).toFixed(1)}s`
+}
+
+const failureCount = computed(() => props.steps.filter((s) => s.status === 'error').length)
+const summaryTitle = computed(() => {
+  const base = `使用了 ${props.steps.length} 个工具`
+  return failureCount.value > 0 ? `${base}（${failureCount.value} 项失败）` : base
+})
 
 const stepsEl = ref<HTMLElement | null>(null)
 const stepEls = new Map<string, HTMLElement>()
@@ -30,17 +117,11 @@ function setStepEl(id: string, el: unknown) {
   }
 }
 
-const allSettledGroup = computed(
-  () => props.steps.length > 1 && props.steps.every((s) => s.status === 'done'),
-)
-
-function toggle(id: string) {
+function toggleStep(id: string) {
   const s = new Set(open.value)
   if (s.has(id)) {
     s.delete(id)
-    if (focusedId.value === id) {
-      focusedId.value = [...s].pop() ?? ''
-    }
+    if (focusedId.value === id) focusedId.value = [...s].pop() ?? ''
   } else {
     s.add(id)
     focusedId.value = id
@@ -70,29 +151,27 @@ async function measureRoving() {
   }
   if (!roving.value.ready) {
     requestAnimationFrame(() => {
-      if (roving.value.visible) {
-        roving.value = { ...roving.value, ready: true }
-      }
+      if (roving.value.visible) roving.value = { ...roving.value, ready: true }
     })
   }
 }
 
 function scheduleRoving() {
   cancelAnimationFrame(rovingRaf)
-  rovingRaf = requestAnimationFrame(() => {
-    void measureRoving()
-  })
+  rovingRaf = requestAnimationFrame(() => void measureRoving())
 }
 
 watch([open, focusedId, groupOpen, () => props.steps.length], scheduleRoving, { flush: 'post' })
 
 onBeforeUnmount(() => {
+  clearInterval(tickTimer)
+  clearTimeout(foldTimer)
   cancelAnimationFrame(rovingRaf)
   rovingRo?.disconnect()
   stepEls.clear()
 })
 
-function icon(name: string) {
+function iconOf(name: string) {
   if (name === 'web_search') return 'search' as const
   if (name === 'web_fetch') return 'globe' as const
   if (name === 'install_package') return 'download' as const
@@ -105,7 +184,17 @@ function icon(name: string) {
   return 'code' as const
 }
 
-// 搜索词与网址直接显示在标题里；代码太长，放进详情。
+// 1:1 对齐 ai-tool-calls 的工具类型色系（搜索 sky、网页/文档 violet、日程 orange、代码/技能 accent、失败 rose）
+function toneClass(ev: ToolEvent) {
+  if (ev.status === 'error') return 'tone-error'
+  const n = ev.name
+  if (n === 'web_search') return 'tone-sky'
+  if (n === 'web_fetch' || n === 'send_file' || n.startsWith('memo_')) return 'tone-violet'
+  if (['set_reminder', 'schedule_task', 'list_reminders', 'cancel_reminder', 'start_task'].includes(n)) return 'tone-orange'
+  if (n === 'use_skill' || n === 'read_skill_file' || n.startsWith('mcp_')) return 'tone-accent'
+  return 'tone-neutral'
+}
+
 function inlineInput(ev: ToolEvent) {
   if (!ev.input || ev.name === 'run_python' || ev.name === 'run_shell') return ''
   return ev.input
@@ -113,203 +202,181 @@ function inlineInput(ev: ToolEvent) {
 </script>
 
 <template>
-  <div v-if="allSettledGroup" class="steps-group">
+  <div class="tool-calls" :data-state="showSummary ? 'done' : 'running'">
+    <!-- 顶部状态条：运行中带 Spinner 与实时动作，完成后转为重叠彩色圆标堆叠 -->
     <button
       type="button"
-      class="steps-summary"
+      class="tc-head"
+      :disabled="!showSummary"
       :aria-expanded="groupOpen"
       @click="groupOpen = !groupOpen"
     >
-      <span class="step-stack" aria-hidden="true">
-        <span v-for="(ev, idx) in steps.slice(0, 4)" :key="ev.id" class="step-stack__ico" :style="{ zIndex: 5 - idx }">
-          <Icon :name="icon(ev.name)" :size="13" />
+      <Transition name="ku-swap" mode="out-in">
+        <span v-if="showSummary" key="stack" class="tc-stack" aria-hidden="true">
+          <span
+            v-for="(ev, idx) in steps.slice(0, 5)"
+            :key="ev.id"
+            class="tc-stack__item"
+            :class="toneClass(ev)"
+            :style="{ zIndex: steps.length - idx }"
+          >
+            <Icon :name="iconOf(ev.name)" :size="11" />
+          </span>
         </span>
-      </span>
-      <span class="steps-summary__text">已完成 {{ steps.length }} 步工具调用</span>
-      <Icon name="chevron" :size="13" class="chev" :class="{ 'is-open': groupOpen }" />
+        <span v-else key="spin" class="tc-spin-wrap" aria-hidden="true">
+          <svg class="tc-spin" viewBox="0 0 16 16" width="14" height="14" fill="none">
+            <circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.16" />
+            <path d="M8 1.75a6.25 6.25 0 0 1 6.25 6.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </span>
+      </Transition>
+
+      <Transition name="ku-swap" mode="out-in">
+        <span :key="showSummary ? 'used' : 'working'" class="tc-head__label" :class="{ 'is-done': showSummary }">
+          {{ showSummary ? summaryTitle : '正在调用工具' }}
+        </span>
+      </Transition>
+
+      <span v-if="totalMs !== undefined" class="tc-head__time">{{ fmtSec(totalMs) }}</span>
+
+      <svg v-if="showSummary" class="tc-head__chev" :class="{ 'is-open': groupOpen }" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M6 3.5L10.5 8L6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
     </button>
+
     <Collapse :open="groupOpen">
-      <ol ref="stepsEl" class="steps steps--nested">
-        <li class="steps__roving" :class="{ 'is-ready': roving.ready }" :style="rovingStyle" aria-hidden="true" />
-        <li
-          v-for="ev in steps"
-          :key="ev.id"
-          :ref="(el) => setStepEl(ev.id, el)"
-          class="step"
-          :class="[`is-${ev.status}`, { 'is-expanded': open.has(ev.id), 'is-focused': focusedId === ev.id }]"
-        >
-          <button type="button" class="step__head" :aria-expanded="open.has(ev.id)" @click="toggle(ev.id)">
-            <span class="step__icon"><Icon :name="icon(ev.name)" :size="15" /></span>
-            <span class="step__label">{{ ev.label }}</span>
-            <span v-if="inlineInput(ev)" class="step__input">{{ inlineInput(ev) }}</span>
-            <span class="step__status">{{ ev.summary }}</span>
-            <Icon name="chevron" :size="13" class="chev" :class="{ 'is-open': open.has(ev.id) }" />
-          </button>
-          <Collapse :open="open.has(ev.id)">
-            <div class="step__body">
-              <pre v-if="(ev.name === 'run_python' || ev.name === 'run_shell') && ev.input" class="step__code">{{ ev.input }}</pre>
-              <pre v-if="ev.detail" class="step__detail">{{ ev.detail }}</pre>
-              <p v-if="!ev.detail && ev.name !== 'run_python' && ev.name !== 'run_shell'" class="caption">{{ ev.input }}</p>
-            </div>
-          </Collapse>
-        </li>
-      </ol>
+      <div class="tc-tree">
+        <ol ref="stepsEl" class="steps">
+          <li class="steps__roving" :class="{ 'is-ready': roving.ready }" :style="rovingStyle" aria-hidden="true" />
+          <li
+            v-for="ev in steps"
+            :key="ev.id"
+            :ref="(el) => setStepEl(ev.id, el)"
+            class="step"
+            :class="[`is-${ev.status}`, toneClass(ev), { 'is-expanded': open.has(ev.id), 'is-focused': focusedId === ev.id }]"
+          >
+            <button type="button" class="step__head" :aria-expanded="open.has(ev.id)" @click="toggleStep(ev.id)">
+              <span class="step__icon"><Icon :name="iconOf(ev.name)" :size="14" /></span>
+              <span class="step__label">{{ ev.label }}</span>
+              <span v-if="inlineInput(ev)" class="step__input">{{ inlineInput(ev) }}</span>
+              <span class="step__trail">
+                <Transition name="ku-swap" mode="out-in">
+                  <span v-if="ev.status === 'running'" key="run" class="step__time">
+                    {{ elapsedMs(ev.id) !== undefined ? fmtSec(elapsedMs(ev.id)!) : '进行中…' }}
+                  </span>
+                  <span v-else-if="ev.summary" key="res" class="step__res" :class="{ 'is-error': ev.status === 'error' }">
+                    {{ ev.summary }}
+                  </span>
+                </Transition>
+              </span>
+              <svg v-if="ev.input || ev.detail" class="step__chev" :class="{ 'is-open': open.has(ev.id) }" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                <path d="M6 3.5L10.5 8L6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <Collapse v-if="ev.input || ev.detail" :open="open.has(ev.id)">
+              <div class="step__body">
+                <pre v-if="(ev.name === 'run_python' || ev.name === 'run_shell') && ev.input" class="step__code">{{ ev.input }}</pre>
+                <pre v-if="ev.detail" class="step__detail">{{ ev.detail }}</pre>
+                <p v-else-if="ev.name !== 'run_python' && ev.name !== 'run_shell'" class="caption">{{ ev.input }}</p>
+              </div>
+            </Collapse>
+          </li>
+        </ol>
+      </div>
     </Collapse>
   </div>
-  <ol v-else ref="stepsEl" class="steps">
-    <li class="steps__roving" :class="{ 'is-ready': roving.ready }" :style="rovingStyle" aria-hidden="true" />
-    <li
-      v-for="ev in steps"
-      :key="ev.id"
-      :ref="(el) => setStepEl(ev.id, el)"
-      class="step"
-      :class="[`is-${ev.status}`, { 'is-expanded': open.has(ev.id), 'is-focused': focusedId === ev.id }]"
-    >
-      <button type="button" class="step__head" :aria-expanded="open.has(ev.id)" @click="toggle(ev.id)">
-        <span class="step__icon"><Icon :name="icon(ev.name)" :size="15" /></span>
-        <span class="step__label">{{ ev.label }}</span>
-        <span v-if="inlineInput(ev)" class="step__input">{{ inlineInput(ev) }}</span>
-        <span class="step__status">
-          <template v-if="ev.status === 'running'">进行中…</template>
-          <template v-else>{{ ev.summary }}</template>
-        </span>
-        <Icon name="chevron" :size="13" class="chev" :class="{ 'is-open': open.has(ev.id) }" />
-      </button>
-      <Collapse :open="open.has(ev.id)">
-        <div class="step__body">
-          <pre v-if="(ev.name === 'run_python' || ev.name === 'run_shell') && ev.input" class="step__code">{{ ev.input }}</pre>
-          <pre v-if="ev.detail" class="step__detail">{{ ev.detail }}</pre>
-          <p v-if="!ev.detail && ev.name !== 'run_python' && ev.name !== 'run_shell'" class="caption">{{ ev.input }}</p>
-        </div>
-      </Collapse>
-    </li>
-  </ol>
 </template>
 
 <style scoped>
-/* 列宽用 minmax(0, 1fr)：长的搜索词、提醒内容省略显示，不会把消息撑宽（手机上会左右滑动）。 */
-.steps-group {
-  display: grid;
-  max-width: min(680px, 100%);
-  margin: 0 0 12px;
+.tool-calls { display: grid; max-width: min(680px, 100%); margin: 0 0 10px; }
+.tc-head {
+  display: inline-flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; height: 30px;
+  padding: 0 10px 0 2px; border-radius: 9999px; font-size: 13px; text-align: left; white-space: nowrap;
+  color: #18181b; transition: background-color 150ms var(--ease-kokonut);
 }
-.steps-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 36px;
-  padding: 5px 12px 5px 7px;
-  border: 0;
-  border-radius: 9999px;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .08);
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  transition: background-color 150ms var(--ease-kokonut), color 150ms ease, box-shadow 150ms ease;
+.tc-head:not(:disabled):hover { background: rgba(0, 0, 0, .04); }
+.tc-head:disabled { cursor: default; }
+
+.tc-spin-wrap { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex-shrink: 0; }
+.tc-spin { animation: tc-rotate .6s linear infinite; }
+@keyframes tc-rotate { to { transform: rotate(360deg); } }
+
+.tc-stack { display: inline-flex; align-items: center; }
+.tc-stack__item {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+  margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 1.5px #ffffff, inset 0 0 0 1px rgba(0, 0, 0, .06);
 }
-.steps-summary:hover {
-  background: #f4f4f5;
-  color: var(--color-ink);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 1px rgba(0, 0, 0, .14);
-}
-.steps-summary__text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.step-stack {
-  display: inline-flex;
-  align-items: center;
-}
-.step-stack__ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-left: -6px;
-  border: 2px solid var(--md-surface-container-low);
-  border-radius: 50%;
-  background: var(--md-primary-container);
-  color: var(--md-on-primary-container);
-  box-sizing: content-box;
-}
-.step-stack__ico:first-child {
-  margin-left: 0;
-}
+.tc-stack__item:first-child { margin-left: 0; }
+
+.tone-sky.tc-stack__item { background: #f0f9ff; color: #0284c7; }
+.tone-violet.tc-stack__item { background: #f5f3ff; color: #7c3aed; }
+.tone-orange.tc-stack__item { background: #fff7ed; color: #ea580c; }
+.tone-accent.tc-stack__item { background: #eef2e8; color: #4c6a3d; }
+.tone-neutral.tc-stack__item { background: #f4f4f5; color: #52525b; }
+.tone-error.tc-stack__item { background: #fff1f2; color: #e11d48; }
+
+.tc-head__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: #18181b; transition: color 150ms ease; }
+.tc-head__label.is-done { color: #52525b; }
+.tc-head:not(:disabled):hover .tc-head__label.is-done { color: #18181b; }
+.tc-head__time { flex-shrink: 0; white-space: nowrap; font-family: var(--font-mono); font-size: 11.5px; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+.tc-head__chev { flex-shrink: 0; color: #a1a1aa; transition: transform 200ms var(--ease-kokonut); }
+.tc-head__chev.is-open { transform: rotate(90deg); }
+
+.tc-tree { padding-top: 6px; }
 .steps {
-  position: relative;
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-width: min(680px, 100%); min-width: 0;
-  margin: 0 0 12px; padding: 4px; list-style: none;
-  border: 0; border-radius: 18px; background: var(--ku-tray); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .04);
-}
-.steps--nested {
-  margin: 8px 0 0;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0;
+  margin: 0 0 0 9px; padding: 2px 0 2px 14px; list-style: none;
+  border-left: 1px solid #e4e4e7;
 }
 .steps__roving {
-  position: absolute;
-  top: 0;
-  left: 4px;
-  right: 4px;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: 14px;
-  background: #ffffff;
+  position: absolute; top: 0; left: 10px; right: 0; z-index: 0; pointer-events: none;
+  border-radius: 10px; background: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .06);
 }
 .steps__roving.is-ready {
-  transition: transform 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), height 280ms var(--ease-spring, cubic-bezier(.22, 1, .36, 1)), opacity 180ms ease;
+  transition: transform 260ms var(--ease-kokonut), height 260ms var(--ease-kokonut), opacity 160ms ease;
 }
-.step { position: relative; z-index: 1; min-width: 0; border-radius: 14px; animation: step-in 260ms var(--md-ease) both; transition: background-color 200ms ease; }
-.step.is-expanded:not(.is-focused) { background: rgba(255, 255, 255, 0.72); box-shadow: 0 0 0 1px rgba(0, 0, 0, .04); }
+.step { position: relative; z-index: 1; min-width: 0; border-radius: 10px; animation: step-in 260ms var(--ease-kokonut) both; }
+.step.is-expanded:not(.is-focused) { background: rgba(255, 255, 255, .82); box-shadow: 0 0 0 1px rgba(0, 0, 0, .05); }
+@keyframes step-in { from { opacity: 0; transform: translate3d(0, 4px, 0); filter: blur(2px); } }
+
 .step__head {
-  display: flex; width: 100%; align-items: center; gap: 9px; min-height: 38px; padding: 6px 12px 6px 8px;
-  border-radius: 14px; color: var(--color-text-secondary); font-size: 13px; text-align: left;
-  transition: background-color .16s var(--md-ease), color .16s ease;
+  display: flex; width: 100%; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px;
+  border-radius: 10px; font-size: 13px; text-align: left;
+  transition: background-color 150ms ease, color 150ms ease;
 }
-.step__head:hover { background: var(--md-state-hover); color: var(--color-ink); }
-.step__icon {
-  display: inline-flex; width: 28px; height: 28px; flex: 0 0 28px; align-items: center; justify-content: center;
-  border-radius: 50%; background: var(--md-surface-container); color: var(--color-text-secondary);
-  transition: background-color 240ms ease, color 240ms ease;
+.step__head:hover { background: rgba(0, 0, 0, .035); }
+.step__icon { display: inline-flex; flex-shrink: 0; color: #a1a1aa; }
+.tone-sky .step__icon { color: #0284c7; }
+.tone-violet .step__icon { color: #7c3aed; }
+.tone-orange .step__icon { color: #ea580c; }
+.tone-accent .step__icon { color: #5b7a4a; }
+.tone-error .step__icon { color: #e11d48; }
+
+.step__label { flex-shrink: 0; font-weight: 500; color: #52525b; }
+.is-running .step__label { color: #18181b; }
+.step__input {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 11.5px; color: #a1a1aa;
 }
-.is-running .step__icon { background: var(--md-primary-container); color: var(--md-on-primary-container); animation: pulse 1.2s infinite ease-in-out; }
-.is-done .step__icon { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.is-error .step__icon { background: var(--color-danger-tint); color: var(--color-danger); }
-@keyframes pulse { 50% { opacity: .45; } }
-.step__label { flex-shrink: 0; color: var(--color-ink); font-weight: 500; letter-spacing: -.01em; }
-.step__input { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
-.step__status {
-  flex-shrink: 0; margin-left: auto; display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px;
-  border-radius: 9999px; background: var(--md-surface-container); color: var(--color-text-secondary);
-  font-size: 11.5px; font-weight: 500; line-height: 1;
-}
-.step__status:empty { display: none; }
-.is-running .step__status { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.is-done .step__status { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.is-error .step__status { background: var(--color-danger-tint); color: var(--color-danger); }
-@keyframes step-in { from { opacity: 0; transform: translateY(4px); } }
-.chev { flex-shrink: 0; color: var(--color-muted); transition: transform var(--motion-fast) var(--md-ease); }
-.chev.is-open { transform: rotate(90deg); }
-.step__body { margin: 4px 8px 8px 40px; }
+.step__trail { margin-left: auto; flex-shrink: 0; padding-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.step__time { font-family: var(--font-mono); font-size: 11.5px; color: #a1a1aa; }
+.step__res { color: #52525b; }
+.step__res.is-error { color: #e11d48; }
+.step__chev { flex-shrink: 0; color: #a1a1aa; transition: transform 180ms var(--ease-kokonut); }
+.step__chev.is-open { transform: rotate(90deg); }
+
+.step__body { margin: 2px 8px 8px 30px; }
 .step__body pre {
-  margin: 0 0 6px; padding: 12px 14px; overflow-x: auto;
-  border: 0; border-radius: 14px; background: var(--md-surface-container-lowest);
-  color: var(--color-text-secondary); font-family: var(--font-mono); font-size: 12px; line-height: 1.62;
-  white-space: pre-wrap; word-break: break-word;
+  margin: 0 0 6px; padding: 10px 12px; overflow-x: auto; border-radius: 10px; background: #fafafa;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .05); color: #52525b;
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.58; white-space: pre-wrap; word-break: break-word;
 }
 .step__body pre:last-child { margin-bottom: 0; }
 .step__body .caption { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 767px) {
-  .step__status { display: none; }
-  .step__body { margin: 4px 6px 8px 12px; }
-}
+
 @media (prefers-reduced-motion: reduce) {
-  .step, .is-running .step__icon { animation: none; }
-  .step__head, .step__icon, .chev, .steps-summary, .steps__roving { transition: none; }
+  .tc-spin, .step { animation: none; }
+  .tc-head__chev, .step__chev, .steps__roving { transition: none; }
 }
 </style>

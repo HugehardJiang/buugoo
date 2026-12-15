@@ -1255,9 +1255,11 @@ async function seedPosts() {
   color: var(--color-muted);
 }
 .chip-compact {
+  flex-shrink: 0;
   height: 22px;
   padding: 0 8px;
   font-size: 12px;
+  white-space: nowrap;
 }
 .badge-featured {
   min-height: 22px;

@@ -640,6 +640,7 @@ onMounted(() => {
 }
 .toc__badge {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   min-width: 20px;
@@ -651,6 +652,7 @@ onMounted(() => {
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
 }
 .toc__badge--dirty {
   background: var(--color-accent);

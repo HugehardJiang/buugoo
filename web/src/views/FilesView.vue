@@ -8,6 +8,7 @@ import { blobURL, download, forget } from '../blobs'
 import Icon from '../Icon.vue'
 import Modal from '../components/Modal.vue'
 import RollingNumber from '../components/RollingNumber.vue'
+import StackedEmptyState from '../components/StackedEmptyState.vue'
 import TopBlur from '../components/TopBlur.vue'
 import { dateTime, formatSize } from '../format'
 import { openLightbox } from '../lightbox'
@@ -53,6 +54,41 @@ const percent = computed(() => {
   return Math.min(100, (u.used_bytes / u.quota_bytes) * 100)
 })
 const level = computed(() => (usage.value?.full ? 'full' : percent.value >= 80 ? 'warn' : 'ok'))
+
+// 4x4 Bayer 有序抖动空闲纹理 + 用户上传/工作区双段占比
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+const FREE_DITHER = (() => {
+  let rects = ''
+  const on = Math.round(0.25 * 16)
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      if (BAYER[y * 4 + x] < on) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="white"/>`
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" shape-rendering="crispEdges">${rects}</svg>`
+  const url = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`
+  return {
+    maskImage: url,
+    WebkitMaskImage: url,
+    maskRepeat: 'repeat',
+    WebkitMaskRepeat: 'repeat',
+    maskSize: '8px 8px',
+    WebkitMaskSize: '8px 8px',
+  }
+})()
+
+const userPct = computed(() => {
+  const u = usage.value
+  if (!u || !u.quota_bytes) return 0
+  const userBytes = Math.max(0, u.used_bytes - (u.workspace_bytes ?? 0))
+  return Math.min(100, (userBytes / u.quota_bytes) * 100)
+})
+const wsPct = computed(() => {
+  const u = usage.value
+  if (!u || !u.quota_bytes) return 0
+  const wsBytes = Math.max(0, u.workspace_bytes ?? 0)
+  return Math.min(100 - userPct.value, (wsBytes / u.quota_bytes) * 100)
+})
 
 function fail(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -244,31 +280,37 @@ onMounted(() => {
 
     <div class="page">
       <div class="page__inner wide">
-        <section v-if="usage" class="panel panel--inset usage" :class="`is-${level}`">
-          <div class="usage__head">
-            <div>
-              <p class="usage__label">文件空间</p>
-              <p class="usage__value">
-                {{ formatSize(usage.used_bytes) }}
-                <span v-if="usage.quota_bytes" class="muted">/ {{ formatSize(usage.quota_bytes) }}</span>
-                <span v-else class="muted">· 不限空间</span>
-              </p>
+        <section v-if="usage" class="ku-tray usage-tray" :class="`is-${level}`">
+          <div class="ku-tray__card usage">
+            <div class="usage__head">
+              <div>
+                <p class="usage__label">文件空间</p>
+                <p class="usage__value">
+                  {{ formatSize(usage.used_bytes) }}
+                  <span v-if="usage.quota_bytes" class="muted">/ {{ formatSize(usage.quota_bytes) }}</span>
+                  <span v-else class="muted">· 不限空间</span>
+                </p>
+              </div>
+              <button class="btn btn-danger-lite" :disabled="loading || !total" @click="confirm = 'old'">
+                <Icon name="trash" :size="15" />删除 {{ OLD_DAYS }} 天前的文件
+              </button>
             </div>
-            <button class="btn btn-danger-lite" :disabled="loading || !total" @click="confirm = 'old'">
-              <Icon name="trash" :size="15" />删除 {{ OLD_DAYS }} 天前的文件
-            </button>
-          </div>
-          <div v-if="usage.quota_bytes" class="workspace-progress usage__bar"><i :style="{ width: percent + '%' }" /></div>
-          <p v-if="usage.workspace_bytes" class="caption usage__ws">
-            其中 {{ formatSize(usage.workspace_bytes) }} 是{{ name }}运行代码时在对话里保存的文件，删除对应的对话就会清掉
-          </p>
-          <Transition name="fade">
-            <p v-if="usage.full" class="usage__note usage__note--full">
-              空间已经用满，现在不能上传文件，{{ name }}运行代码画的图也不会保存。删除一些不需要的文件就能恢复。
+            <div v-if="usage.quota_bytes" class="bayer-bar usage__bar" role="progressbar" :aria-valuenow="Math.round(percent)" aria-valuemin="0" aria-valuemax="100">
+              <div class="bayer-bar__free" :style="FREE_DITHER" />
+              <div v-if="userPct > 0" class="bayer-bar__seg is-user" :style="{ width: `${userPct}%` }" />
+              <div v-if="wsPct > 0" class="bayer-bar__seg is-ws" :style="{ width: `${wsPct}%` }" />
+            </div>
+            <p v-if="usage.workspace_bytes" class="caption usage__ws">
+              其中 {{ formatSize(usage.workspace_bytes) }} 是{{ name }}运行代码时在对话里保存的文件，删除对应的对话就会清掉
             </p>
-            <p v-else-if="level === 'warn'" class="usage__note">空间快用完了。用满后将不能上传文件，可以先清理一些旧文件。</p>
-            <p v-else class="usage__note muted">聊天时上传的图片和文档、{{ name }}运行代码画的图都在这里。删除后聊天记录里会显示「文件已删除」。</p>
-          </Transition>
+            <Transition name="fade">
+              <p v-if="usage.full" class="usage__note usage__note--full">
+                空间已经用满，现在不能上传文件，{{ name }}运行代码画的图也不会保存。删除一些不需要的文件就能恢复。
+              </p>
+              <p v-else-if="level === 'warn'" class="usage__note">空间快用完了。用满后将不能上传文件，可以先清理一些旧文件。</p>
+              <p v-else class="usage__note muted">聊天时上传的图片和文档、{{ name }}运行代码画的图都在这里。删除后聊天记录里会显示「文件已删除」。</p>
+            </Transition>
+          </div>
         </section>
 
         <div class="toolbar">
@@ -319,11 +361,13 @@ onMounted(() => {
           <div v-for="i in 8" :key="i" class="card card--skel"><div class="skeleton card__thumb" /><div class="skeleton line" /><div class="skeleton line short" /></div>
         </div>
 
-        <div v-else-if="!visibleFiles.length && !error" class="empty">
-          <span class="empty__icon"><Icon name="folder" :size="28" /></span>
-          <h2>{{ kind === 'image' ? '还没有图片' : kind === 'document' ? '还没有文档' : '还没有文件' }}</h2>
-          <p class="muted">在聊天里点回形针上传图片或文档，或者让{{ name }}画张图，文件就会出现在这里。</p>
-        </div>
+        <StackedEmptyState
+          v-else-if="!visibleFiles.length && !error"
+          icon="folder"
+          tint="sky"
+          :title="kind === 'image' ? '还没有图片' : kind === 'document' ? '还没有文档' : '还没有文件'"
+          :description="`在聊天里点回形针上传图片或文档，或者让${name}画张图，文件就会出现在这里`"
+        />
 
         <TransitionGroup v-else tag="div" name="list" class="grid">
           <article
@@ -401,16 +445,30 @@ onMounted(() => {
 
 <style scoped>
 .wide { max-width: 1240px; }
-.usage { margin-bottom: 22px; border: 0; border-radius: var(--radius-xxl); }
+.usage-tray { margin-bottom: 22px; }
+.usage { padding: 18px 20px; border: 0; }
 .usage__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .usage__label { margin: 0 0 4px; color: var(--color-muted); font-size: 12px; font-weight: 500; letter-spacing: .06em; }
 .usage__value { margin: 0; font-size: 24px; font-family: var(--font-sans); font-weight: 500; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 .usage__value .muted { font-size: 15px; font-weight: 400; font-family: var(--font-sans); letter-spacing: 0; }
-.usage__bar { margin: 16px 0 10px; height: 6px; }
-.usage__bar i { transition: width 600ms var(--ease-editorial), background-color 300ms ease; }
-.is-warn .usage__bar i { background: var(--color-warning); }
-.is-full .usage__bar i { background: var(--color-danger); }
-.is-full { background: var(--color-danger-tint); }
+.bayer-bar {
+  position: relative; display: flex; gap: 2px; height: 12px; margin: 16px 0 10px;
+  border-radius: 6px; overflow: hidden; background: #fafafa;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06);
+}
+.bayer-bar__free {
+  position: absolute; inset: 0; pointer-events: none; background: rgba(24, 24, 27, .16);
+}
+.bayer-bar__seg {
+  position: relative; height: 100%;
+  transition: width 520ms var(--ease-kokonut), background-color 280ms ease;
+}
+.bayer-bar__seg.is-user { background: var(--color-ink); }
+.bayer-bar__seg.is-ws { background: var(--color-accent); }
+.is-warn .bayer-bar__seg.is-user { background: var(--color-warning); }
+.is-full .bayer-bar__seg.is-user,
+.is-full .bayer-bar__seg.is-ws { background: var(--color-danger); }
+.is-full .usage { background: var(--color-danger-tint); }
 .usage__ws { margin: -2px 0 0; }
 .usage__note { margin: 10px 0 0; font-size: 13px; line-height: 1.65; }
 .is-warn .usage__note { color: var(--color-warning); }

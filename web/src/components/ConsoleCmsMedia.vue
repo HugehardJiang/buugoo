@@ -474,10 +474,12 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 .stat-pill {
+  flex-shrink: 0;
   height: 26px;
   padding: 0 11px;
   background: var(--md-surface-container);
   font-size: 12px;
+  white-space: nowrap;
 }
 .head__btns {
   display: flex;
@@ -626,9 +628,11 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .chip-compact {
+  flex-shrink: 0;
   height: 22px;
   padding: 0 9px;
   font-size: 11.5px;
+  white-space: nowrap;
 }
 .recent-bar__name {
   font-size: 13.5px;

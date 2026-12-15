@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../Icon.vue'
+import StackedEmptyState from '../components/StackedEmptyState.vue'
 import { type CmsPostSummary } from '../api'
 import {
   ensurePublicHomeConfig,
@@ -405,18 +406,15 @@ onBeforeUnmount(() => {
 
       <!-- 空状态 -->
       <section v-else class="state-panel">
-        <h2>{{ hasActiveFilter ? '没有找到匹配的文章' : '还没有公开发布的文章' }}</h2>
-        <p>
-          {{
-            hasActiveFilter
-              ? '可以换个关键词，或清除当前的分类和标签筛选再看看。'
-              : '等管理员在后台发布内容后，这里会第一时间展示。'
-          }}
-        </p>
-        <div class="state-panel__actions">
+        <StackedEmptyState
+          icon="book"
+          tint="accent"
+          :title="hasActiveFilter ? '没有找到匹配的文章' : '还没有公开发布的文章'"
+          :description="hasActiveFilter ? '可以换个关键词，或清除当前的分类和标签筛选再看看。' : '等管理员在后台发布内容后，这里会第一时间展示。'"
+        >
           <button v-if="hasActiveFilter" type="button" class="pill-btn pill-btn--ink" @click="clearFilters">清除筛选</button>
           <RouterLink :to="homeTo" class="pill-btn pill-btn--outline" @pointerenter="onHomeHover" @focus="onHomeHover">返回首页</RouterLink>
-        </div>
+        </StackedEmptyState>
       </section>
     </main>
 
@@ -536,6 +534,7 @@ onBeforeUnmount(() => {
 
 .meta-pill {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   height: 28px;
   padding: 0 12px;
@@ -544,6 +543,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 /* ===== 页面主体 ===== */
@@ -653,6 +653,10 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .filter-pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
   height: 36px;
   padding: 0 16px;
   border: 1px solid var(--md-outline-variant);
@@ -661,6 +665,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
   color: var(--color-text-secondary);
   background: transparent;
+  white-space: nowrap;
   transition:
     background-color 0.18s var(--md-ease),
     color 0.18s var(--md-ease),
@@ -699,12 +704,17 @@ onBeforeUnmount(() => {
   margin-right: 2px;
 }
 .tag-chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
   height: 28px;
   padding: 0 11px;
   border-radius: 9999px;
   font-size: 13px;
   color: var(--color-text-secondary);
   background: var(--md-surface-container-low);
+  white-space: nowrap;
   transition:
     background-color 0.18s var(--md-ease),
     color 0.18s var(--md-ease),
@@ -728,6 +738,7 @@ onBeforeUnmount(() => {
   color: var(--color-muted);
   text-decoration: underline;
   text-underline-offset: 3px;
+  white-space: nowrap;
 }
 .filter-reset:hover {
   color: var(--color-ink);

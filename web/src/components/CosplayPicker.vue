@@ -4,8 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api, ApiError, type CharacterCard, type CharacterMemory } from '../api'
 import { session } from '../session'
-import Icon from '../Icon.vue'
 import Modal from './Modal.vue'
+import StackedEmptyState from './StackedEmptyState.vue'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: []; start: [card: CharacterCard, memory: CharacterMemory] }>()
@@ -59,11 +59,16 @@ function start() {
   <Modal :open="open" title="Cosplay 对话" :subtitle="`选一张角色卡，这段对话里${name}就扮演它`" wide @close="emit('close')">
     <p v-if="loadError" class="form-flash form-flash--error">{{ loadError }}</p>
     <div v-else-if="list === null" class="skeleton skel" aria-hidden="true" />
-    <div v-else-if="!list.length" class="empty">
-      <span class="empty__icon"><Icon name="mask" :size="24" /></span>
-      <p>还没有角色卡。先去导入几张，比如 aigengtu.com 上的大肥鱼人设卡。</p>
+    <StackedEmptyState
+      v-else-if="!list.length"
+      compact
+      icon="mask"
+      tint="violet"
+      title="还没有角色卡"
+      description="先去导入几张角色卡（支持 aigengtu.com 人设卡），就可以开始扮演"
+    >
       <RouterLink to="/settings#characters" class="btn btn-primary" @click="emit('close')">去导入角色卡</RouterLink>
-    </div>
+    </StackedEmptyState>
     <template v-else>
       <input v-if="list.length > 6" v-model="query" class="text-input search" type="search" placeholder="搜索角色卡" aria-label="搜索角色卡" />
       <div class="cards" role="radiogroup" aria-label="角色卡">
@@ -111,12 +116,6 @@ function start() {
 
 <style scoped>
 .skel { height: 160px; border-radius: 16px; }
-.empty { display: grid; justify-items: center; gap: 12px; padding: 22px 0 6px; text-align: center; color: var(--color-text-secondary); }
-.empty p { margin: 0; max-width: 400px; line-height: 1.65; }
-.empty__icon {
-  display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px;
-  border: 0; background: var(--md-primary-container); color: var(--md-on-primary-container);
-}
 .search {
   width: 100%; margin-bottom: 12px; padding: 9px 18px; border: 0;
   border-radius: 9999px; background: var(--md-surface-container-high);

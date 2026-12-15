@@ -2068,9 +2068,11 @@ onMounted(load)
   letter-spacing: -.02em;
 }
 .status-chip {
+  flex-shrink: 0;
   height: 24px;
   padding: 0 10px;
   font-size: 12px;
+  white-space: nowrap;
 }
 .head__btns {
   display: flex;
@@ -2349,9 +2351,11 @@ onMounted(load)
   padding: 18px 16px 6px;
 }
 .chip-compact {
+  flex-shrink: 0;
   height: 22px;
   padding: 0 8px;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .swatch-group {
@@ -2361,6 +2365,7 @@ onMounted(load)
 }
 .swatch-btn {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
   min-height: 34px;
@@ -2370,6 +2375,7 @@ onMounted(load)
   background: var(--md-surface-container);
   color: var(--color-text-secondary);
   font-size: 13px;
+  white-space: nowrap;
   transition: background-color var(--motion-fast) var(--md-ease), color var(--motion-fast) var(--md-ease);
 }
 .swatch-btn:hover {
@@ -2410,6 +2416,7 @@ onMounted(load)
   margin-top: 2px;
 }
 .preset-pill {
+  flex-shrink: 0;
   min-height: 28px;
   padding: 0 12px;
   border: 0;
@@ -2417,6 +2424,7 @@ onMounted(load)
   background: var(--md-surface-container);
   color: var(--color-text-secondary);
   font-size: 12px;
+  white-space: nowrap;
   transition: background-color var(--motion-fast) var(--md-ease), color var(--motion-fast) var(--md-ease);
 }
 .preset-pill:hover {

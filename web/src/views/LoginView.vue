@@ -187,6 +187,7 @@ function submit() {
 
 .back {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 5px;
   height: 34px;
@@ -198,6 +199,7 @@ function submit() {
   color: var(--color-ink);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
   transition: background-color .15s var(--ease-kokonut), box-shadow .15s var(--ease-kokonut);
 }
 

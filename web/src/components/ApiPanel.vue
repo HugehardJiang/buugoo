@@ -6,7 +6,10 @@ import { session } from '../session'
 import { toast } from '../toast'
 import Icon from '../Icon.vue'
 import Collapse from './Collapse.vue'
+import CopyPill from './CopyPill.vue'
+import HoldButton from './HoldButton.vue'
 import Modal from './Modal.vue'
+import StackedEmptyState from './StackedEmptyState.vue'
 
 const name = computed(() => session.meta?.name ?? '布谷')
 const loaded = ref(false)
@@ -40,7 +43,43 @@ async function load() {
 const copiedKey = ref('')
 let copyResetTimer: ReturnType<typeof setTimeout> | undefined
 
-onBeforeUnmount(() => clearTimeout(copyResetTimer))
+// 新创建 API Key 逐字乱码解密揭示（1:1 kokonutui-pro/card/api-keys-card ScrambleReveal）
+const CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+const scrambledText = ref('')
+let scrambleRaf = 0
+
+onBeforeUnmount(() => {
+  clearTimeout(copyResetTimer)
+  cancelAnimationFrame(scrambleRaf)
+})
+
+function startScramble(secret: string) {
+  cancelAnimationFrame(scrambleRaf)
+  if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    scrambledText.value = secret
+    return
+  }
+  const start = performance.now()
+  const prefix = secret.slice(0, 6)
+  const rest = secret.slice(6)
+  const tick = (now: number) => {
+    const t = now - start
+    const settled = Math.floor(Math.max(0, t - 110) / 14)
+    if (settled >= rest.length) {
+      scrambledText.value = secret
+      return
+    }
+    const horizon = Math.min(rest.length, Math.ceil(t / 7))
+    let body = rest.slice(0, settled)
+    for (let i = settled; i < horizon; i++) {
+      body += CHARSET.charAt(Math.floor(Math.random() * CHARSET.length))
+    }
+    scrambledText.value = prefix + body
+    scrambleRaf = requestAnimationFrame(tick)
+  }
+  scrambledText.value = prefix
+  scrambleRaf = requestAnimationFrame(tick)
+}
 
 async function copy(text: string, what = '已复制', markKey = '') {
   try {
@@ -63,7 +102,6 @@ const creating = ref(false)
 const newName = ref('')
 const busy = ref(false)
 const createdKey = ref<{ id: number; key: string } | null>(null)
-const removing = ref<APIKeyInfo | null>(null)
 
 const displayKeys = computed(() => {
   const rk = createdKey.value
@@ -79,6 +117,7 @@ async function create() {
   try {
     const r = await api.createAPIKey(newName.value)
     createdKey.value = { id: r.info.id, key: r.key }
+    startScramble(r.key)
     creating.value = false
     newName.value = ''
     await load()
@@ -89,16 +128,14 @@ async function create() {
   }
 }
 
-async function remove() {
-  const k = removing.value
-  if (!k) return
-  removing.value = null
+async function revokeKey(k: APIKeyInfo) {
   try {
     await api.deleteAPIKey(k.id)
-    toast('已删除，用它的请求会立即失效')
+    if (createdKey.value?.id === k.id) createdKey.value = null
+    toast('已撤销，用它的请求会立即失效')
     await load()
   } catch (e) {
-    toast(e instanceof ApiError ? e.message : '删除失败')
+    toast(e instanceof ApiError ? e.message : '撤销失败')
   }
 }
 
@@ -136,139 +173,129 @@ export ANTHROPIC_API_KEY=你的 API Key`,
 </script>
 
 <template>
-  <section id="api" class="panel panel--inset">
-    <h2>API</h2>
-    <p class="muted intro">
-      用 OpenAI 或 Anthropic 格式的接口，在自己的程序、脚本或别的聊天工具里调用你在{{ name }}这里能用的所有模型。
-      API 只是直接调模型，没有{{ name }}的性格、记忆和工具。
-    </p>
-    <p v-if="error" class="form-flash form-flash--error">{{ error }}</p>
-    <div v-else-if="!loaded" class="skeleton skel" aria-hidden="true" />
-    <div v-else-if="!allowed" class="locked">
-      <span class="locked__icon"><Icon name="code" :size="22" /></span>
-      <p>你现在的套餐不包含 API 接入。开通包含 API 接入的会员套餐后就能在这里生成 API Key。</p>
-      <RouterLink to="/profile" class="btn btn-sm">看看会员套餐</RouterLink>
-    </div>
-    <template v-else>
-      <div v-if="charged.length" class="note">
-        API 调用按网页价格的 <strong>{{ minScale }} 倍</strong>起计费（计入额度的 token 也按倍数算），在网页上和{{ name }}聊天更划算。
-        自己添加的模型用的是你自己的 Key，不计费。
-      </div>
-
-      <h3>接口地址</h3>
-      <div class="kv-group">
-        <div class="kv">
-          <span class="kv__k">OpenAI 格式</span>
-          <code class="kv__v">{{ origin }}/v1</code>
-          <button class="icon-btn" :class="{ 'is-copied': copiedKey === 'openai-url' }" title="复制" aria-label="复制 OpenAI 接口地址" @click="copy(`${origin}/v1`, '已复制 OpenAI 接口地址', 'openai-url')">
-            <Transition name="morph" mode="out-in">
-              <Icon v-if="copiedKey === 'openai-url'" key="ok" name="check" :size="15" />
-              <Icon v-else key="cp" name="clip" :size="15" />
-            </Transition>
-          </button>
-        </div>
-        <div class="kv">
-          <span class="kv__k">Anthropic 格式</span>
-          <code class="kv__v">{{ origin }}</code>
-          <button class="icon-btn" :class="{ 'is-copied': copiedKey === 'anthropic-url' }" title="复制" aria-label="复制 Anthropic 接口地址" @click="copy(origin, '已复制 Anthropic 接口地址', 'anthropic-url')">
-            <Transition name="morph" mode="out-in">
-              <Icon v-if="copiedKey === 'anthropic-url'" key="ok" name="check" :size="15" />
-              <Icon v-else key="cp" name="clip" :size="15" />
-            </Transition>
-          </button>
-        </div>
-      </div>
-
-      <div class="sub-head">
-        <h3>API Key</h3>
-        <button class="btn btn-sm btn-primary" :disabled="session.impersonated" @click="creating = true"><Icon name="plus" :size="14" /> 新建</button>
-      </div>
-      <p v-if="!displayKeys.length" class="caption">还没有 API Key。</p>
-      <TransitionGroup tag="div" name="list" class="keys">
-        <div
-          v-for="k in displayKeys"
-          :key="k.id"
-          class="key"
-          :class="{ 'is-revealed': createdKey?.id === k.id }"
-        >
-          <div class="key__row">
-            <div class="key__text">
-              <p class="key__name">
-                <span>{{ k.name || '未命名' }}</span>
-                <Transition name="morph" mode="out-in">
-                  <span v-if="createdKey?.id === k.id" key="new" class="reveal__badge">新密钥只显示这一次</span>
-                  <code v-else key="hint">{{ k.hint }}</code>
-                </Transition>
-              </p>
-              <p class="caption">创建于 {{ new Date(k.created_at).toLocaleDateString() }} · 最近使用：{{ when(k.last_used_at) }}</p>
-            </div>
-            <button
-              v-if="createdKey?.id === k.id"
-              type="button"
-              class="btn btn-sm btn-ghost"
-              @click="createdKey = null"
-            >
-              完成
-            </button>
-            <button
-              v-else
-              class="btn btn-sm btn-ghost key__del"
-              :disabled="session.impersonated"
-              @click="removing = k"
-            >
-              删除
-            </button>
-          </div>
-          <Collapse :open="createdKey?.id === k.id">
-            <div class="reveal" role="status">
-              <div class="created">
-                <code>{{ createdKey?.key }}</code>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-primary"
-                  @click="createdKey && copy(createdKey.key, 'API Key 已复制', 'created-key')"
-                >
-                  <Transition name="morph" mode="out-in">
-                    <span v-if="copiedKey === 'created-key'" key="ok">已复制</span>
-                    <span v-else key="cp">复制</span>
-                  </Transition>
-                </button>
-              </div>
-              <p class="caption warn">请妥善保存，点「完成」收起后将不再显示完整密钥；若泄露可随时删掉重开。</p>
-            </div>
-          </Collapse>
-        </div>
-      </TransitionGroup>
-
-      <h3>能用的模型</h3>
-      <p class="caption">请求里的 <code>model</code> 填左边的名字；也可以用 <code>GET /v1/models</code> 查。</p>
-      <div class="models">
-        <div v-for="m in models" :key="m.id" class="model">
-          <code class="model__name" :title="`点击复制 ${m.name}`" @click="copy(m.name, `已复制 ${m.name}`)">{{ m.name }}</code>
-          <span class="model__label">{{ m.display_name }}<span v-if="m.is_default" class="tag">默认</span></span>
-          <span class="model__price">{{ m.personal ? '自己的 Key，不计费' : `网页价 ×${m.scale}` }}</span>
-        </div>
-      </div>
-
-      <h3>怎么调用</h3>
-      <div class="type-switch tabs" role="tablist">
-        <button type="button" role="tab" :aria-selected="tab === 'openai'" :class="{ 'is-active': tab === 'openai' }" @click="tab = 'openai'">OpenAI 格式</button>
-        <button type="button" role="tab" :aria-selected="tab === 'anthropic'" :class="{ 'is-active': tab === 'anthropic' }" @click="tab = 'anthropic'">Anthropic 格式</button>
-      </div>
-      <div class="code" :class="{ 'is-flash': copiedKey === `code-${tab}` }">
-        <button class="icon-btn code__copy" :class="{ 'is-copied': copiedKey === `code-${tab}` }" title="复制" aria-label="复制示例" @click="copy(examples[tab], '已复制示例代码', `code-${tab}`)">
-          <Transition name="morph" mode="out-in">
-            <Icon v-if="copiedKey === `code-${tab}`" key="ok" name="check" :size="15" />
-            <Icon v-else key="cp" name="clip" :size="15" />
-          </Transition>
-        </button>
-        <pre>{{ examples[tab] }}</pre>
-      </div>
-      <p class="caption">
-        支持流式输出（<code>stream: true</code>）、图片（能看图的模型）、工具调用和思考（OpenAI 的 <code>reasoning_effort</code>、Anthropic 的 <code>thinking</code>）。
-        每分钟最多 60 次请求，同时最多 4 个。
+  <section id="api" class="ku-tray api-tray">
+    <header class="ku-tray__head api-tray__head">
+      <h2>API 接口与密钥</h2>
+      <button v-if="loaded && allowed" class="btn btn-sm btn-primary" :disabled="session.impersonated" @click="creating = true"><Icon name="plus" :size="14" /> 新建 Key</button>
+    </header>
+    <div class="ku-tray__card api-card">
+      <p class="muted intro">
+        用 OpenAI 或 Anthropic 格式的接口，在自己的程序、脚本或别的聊天工具里调用你在{{ name }}这里能用的所有模型。
+        API 只是直接调模型，没有{{ name }}的性格、记忆和工具。
       </p>
-    </template>
+      <p v-if="error" class="form-flash form-flash--error">{{ error }}</p>
+      <div v-else-if="!loaded" class="skeleton skel" aria-hidden="true" />
+      <div v-else-if="!allowed" class="locked">
+        <span class="locked__icon"><Icon name="code" :size="22" /></span>
+        <p>你现在的套餐不包含 API 接入。开通包含 API 接入的会员套餐后就能在这里生成 API Key。</p>
+        <RouterLink to="/profile" class="btn btn-sm">看看会员套餐</RouterLink>
+      </div>
+      <template v-else>
+        <div v-if="charged.length" class="note">
+          API 调用按网页价格的 <strong>{{ minScale }} 倍</strong>起计费（计入额度的 token 也按倍数算），在网页上和{{ name }}聊天更划算。
+          自己添加的模型用的是你自己的 Key，不计费。
+        </div>
+
+        <h3>接口地址</h3>
+        <div class="kv-group">
+          <div class="kv">
+            <span class="kv__k">OpenAI 格式</span>
+            <div class="kv__pill"><CopyPill :value="`${origin}/v1`" label="OpenAI 接口地址" compact /></div>
+          </div>
+          <div class="kv">
+            <span class="kv__k">Anthropic 格式</span>
+            <div class="kv__pill"><CopyPill :value="origin" label="Anthropic 接口地址" compact /></div>
+          </div>
+        </div>
+
+        <div class="sub-head">
+          <h3>API Key</h3>
+        </div>
+        <StackedEmptyState
+          v-if="!displayKeys.length"
+          compact
+          icon="code"
+          tint="sky"
+          title="还没有 API Key"
+          description="点击右上角「新建 Key」创建一把密钥，支持一键复制与长按防误删"
+        />
+        <TransitionGroup v-else tag="div" name="list" class="keys">
+          <div
+            v-for="k in displayKeys"
+            :key="k.id"
+            class="key"
+            :class="{ 'is-revealed': createdKey?.id === k.id }"
+          >
+            <div class="key__row">
+              <div class="key__text">
+                <p class="key__name">
+                  <span>{{ k.name || '未命名' }}</span>
+                  <Transition name="morph" mode="out-in">
+                    <span v-if="createdKey?.id === k.id" key="new" class="reveal__badge">新密钥只显示这一次</span>
+                    <code v-else key="hint">{{ k.hint }}</code>
+                  </Transition>
+                </p>
+                <p class="caption">创建于 {{ new Date(k.created_at).toLocaleDateString() }} · 最近使用：{{ when(k.last_used_at) }}</p>
+              </div>
+              <button
+                v-if="createdKey?.id === k.id"
+                type="button"
+                class="btn btn-sm btn-ghost"
+                @click="createdKey = null"
+              >
+                完成
+              </button>
+              <div v-else class="key__del">
+                <HoldButton
+                  label="长按撤销"
+                  holding-label="松手即取消"
+                  :disabled="session.impersonated"
+                  @confirm="revokeKey(k)"
+                />
+              </div>
+            </div>
+            <Collapse :open="createdKey?.id === k.id">
+              <div class="reveal" role="status">
+                <div class="created">
+                  <code class="created__code">{{ scrambledText || createdKey?.key }}</code>
+                  <CopyPill v-if="createdKey" :value="createdKey.key" label="完整 API Key" compact @copy="(ok) => ok && toast('API Key 已复制')" />
+                </div>
+                <p class="caption warn">请妥善保存，点「完成」收起后将不再显示完整密钥；若泄露可长按撤销重开。</p>
+              </div>
+            </Collapse>
+          </div>
+        </TransitionGroup>
+
+        <h3>能用的模型</h3>
+        <p class="caption">请求里的 <code>model</code> 填左边的名字；也可以用 <code>GET /v1/models</code> 查。</p>
+        <div class="models">
+          <div v-for="m in models" :key="m.id" class="model">
+            <code class="model__name" :title="`点击复制 ${m.name}`" @click="copy(m.name, `已复制 ${m.name}`)">{{ m.name }}</code>
+            <span class="model__label">{{ m.display_name }}<span v-if="m.is_default" class="tag">默认</span></span>
+            <span class="model__price">{{ m.personal ? '自己的 Key，不计费' : `网页价 ×${m.scale}` }}</span>
+          </div>
+        </div>
+
+        <h3>怎么调用</h3>
+        <div class="type-switch tabs" role="tablist">
+          <button type="button" role="tab" :aria-selected="tab === 'openai'" :class="{ 'is-active': tab === 'openai' }" @click="tab = 'openai'">OpenAI 格式</button>
+          <button type="button" role="tab" :aria-selected="tab === 'anthropic'" :class="{ 'is-active': tab === 'anthropic' }" @click="tab = 'anthropic'">Anthropic 格式</button>
+        </div>
+        <div class="code" :class="{ 'is-flash': copiedKey === `code-${tab}` }">
+          <button class="icon-btn code__copy" :class="{ 'is-copied': copiedKey === `code-${tab}` }" title="复制" aria-label="复制示例" @click="copy(examples[tab], '已复制示例代码', `code-${tab}`)">
+            <Transition name="morph" mode="out-in">
+              <Icon v-if="copiedKey === `code-${tab}`" key="ok" name="check" :size="15" />
+              <Icon v-else key="cp" name="clip" :size="15" />
+            </Transition>
+          </button>
+          <pre>{{ examples[tab] }}</pre>
+        </div>
+        <p class="caption">
+          支持流式输出（<code>stream: true</code>）、图片（能看图的模型）、工具调用和思考（OpenAI 的 <code>reasoning_effort</code>、Anthropic 的 <code>thinking</code>）。
+          每分钟最多 60 次请求，同时最多 4 个。
+        </p>
+      </template>
+    </div>
 
     <Modal :open="creating" title="新建 API Key" @close="creating = false">
       <div class="field">
@@ -280,18 +307,19 @@ export ANTHROPIC_API_KEY=你的 API Key`,
         <button class="btn btn-primary" :disabled="busy" @click="create">{{ busy ? '正在创建' : '创建' }}</button>
       </div>
     </Modal>
-
-    <Modal :open="!!removing" :title="`删除「${removing?.name || removing?.hint}」？`" subtitle="删除后用它的程序会立即无法调用。" @close="removing = null">
-      <div class="modal-actions">
-        <button class="btn" @click="removing = null">取消</button>
-        <button class="btn btn-danger" @click="remove">删除</button>
-      </div>
-    </Modal>
   </section>
 </template>
 
 <style scoped>
+.api-tray__head { min-height: 40px; padding: 4px 12px 6px; }
+.api-tray__head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink); white-space: nowrap; }
+.api-card { padding: 18px 20px; }
 .intro { margin: 0 0 16px; }
+.kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; }
+.kv + .kv { border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .08)); }
+.kv__k { flex-shrink: 0; width: 108px; color: var(--color-muted); font-size: 13px; white-space: nowrap; }
+.kv__pill { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
+.created__code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12.5px; color: var(--color-ink); }
 .skel { height: 120px; border-radius: 18px; }
 h3 { margin: 24px 0 10px; font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--color-ink); }
 .locked {
@@ -309,10 +337,6 @@ h3 { margin: 24px 0 10px; font-size: 15px; font-weight: 500; letter-spacing: -.0
   border: 0; border-radius: 20px;
   background: var(--md-surface-container-low); overflow: hidden;
 }
-.kv { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; }
-.kv + .kv { border-top: 1px solid var(--color-hairline-subtle, rgba(20, 20, 19, .08)); }
-.kv__k { flex-shrink: 0; width: 108px; color: var(--color-muted); font-size: 13px; }
-.kv__v { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .sub-head { display: flex; align-items: center; justify-content: space-between; margin-top: 26px; margin-bottom: 6px; }
 .sub-head h3 { margin: 0; }
 .keys { display: grid; gap: 2px; }
@@ -360,7 +384,7 @@ h3 { margin: 24px 0 10px; font-size: 15px; font-weight: 500; letter-spacing: -.0
 .model__name:hover { color: var(--color-accent-active); }
 .model__label { color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .model__price { color: var(--color-muted); white-space: nowrap; }
-.tag { margin-left: 6px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: 11px; font-weight: 500; }
+.tag { margin-left: 6px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .tabs { max-width: 280px; margin-bottom: 10px; }
 .code { position: relative; }
 .code pre {

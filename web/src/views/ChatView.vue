@@ -26,7 +26,10 @@ import Icon from '../Icon.vue'
 import AttachmentList from '../components/AttachmentList.vue'
 import Modal from '../components/Modal.vue'
 import ContextMeter from '../components/ContextMeter.vue'
-import InkBird from '../components/InkBird.vue'
+import AiReasoning from '../components/AiReasoning.vue'
+import AiTextLoading from '../components/AiTextLoading.vue'
+import AiSuggestions, { type SuggestionChip } from '../components/AiSuggestions.vue'
+import EffortGlyph from '../components/EffortGlyph.vue'
 import ToolSteps from '../components/ToolSteps.vue'
 import TaskCard from '../components/TaskCard.vue'
 import ThinkingSlider from '../components/ThinkingSlider.vue'
@@ -113,7 +116,6 @@ const sending = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 const textarea = ref<HTMLTextAreaElement | null>(null)
 const openMemories = ref<Set<number>>(new Set())
-const openThinking = ref<Set<number>>(new Set())
 const drawer = ref(false)
 const moreOpen = ref(false)
 const renaming = ref(false)
@@ -200,6 +202,10 @@ const thinkingValue = computed(() => {
   // 「换用推理模型」只有开和关，任何等级都视为开。
   if (activeModel.value?.thinking_style === 'model_switch' && t !== 'off') return 'medium'
   return t
+})
+const thinkingLevelIndex = computed(() => {
+  const idx = thinkingOptions.value.findIndex((x) => x.v === thinkingValue.value)
+  return idx >= 0 ? idx : 0
 })
 
 // 在每天第一条消息前插入日期分隔条。
@@ -293,7 +299,6 @@ async function openConversation(id: number) {
   hasMore.value = false
   loadError.value = ''
   openMemories.value = new Set()
-  openThinking.value = new Set()
   // 临时对话不写进地址，刷新页面后不会再打开它。
   if (tempConv.value?.id === id) router.replace({ query: {} })
   else if (String(route.query.c ?? '') !== String(id)) router.replace({ query: { c: String(id) } })
@@ -1029,7 +1034,38 @@ async function follow(convId: number) {
   }
 }
 
+const composerFocused = ref(false)
+const hoveredSuggestion = ref<SuggestionChip | null>(null)
+const starterSuggestions = computed<SuggestionChip[]>(() => [
+  { label: '聊聊今天的事', text: '今天发生了一件有意思的事，想跟你说说', icon: 'message', tint: 'accent' },
+  { label: '记一条待办', text: '帮我记一条待办：', icon: 'clock', tint: 'sky' },
+  { label: '梳理本周计划', text: '帮我把这周要做的事情分个优先级理一理', icon: 'note', tint: 'orange' },
+  { label: '查一下记忆', text: '你还记得我之前提过的近况和偏好吗', icon: 'search', tint: 'violet' },
+])
+
+function onPickSuggestion(item: SuggestionChip) {
+  hoveredSuggestion.value = null
+  if (item.text.endsWith('：')) {
+    input.value = item.text
+    nextTick(() => {
+      autoGrow()
+      textarea.value?.focus()
+    })
+    return
+  }
+  input.value = item.text
+  void send()
+}
+
 function onKeydown(e: KeyboardEvent) {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !input.value && isEmpty.value && !isTemp.value && !character.value && !sending.value) {
+    const idx = Number(e.key) - 1
+    if (idx >= 0 && idx < starterSuggestions.value.length) {
+      e.preventDefault()
+      onPickSuggestion(starterSuggestions.value[idx]!)
+      return
+    }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault()
     send()
@@ -1068,9 +1104,9 @@ const greeting = computed(() => {
 })
 const isEmpty = computed(() => !items.value.length && !loadError.value && !!current.value)
 
-function toggle(which: 'memories' | 'thinking', id: number) {
+function toggle(_which: 'memories', id: number) {
   // id 是 uid(item)
-  const set = which === 'memories' ? openMemories : openThinking
+  const set = openMemories
   const wasAtBottom = nearBottom()
   const s = new Set(set.value)
   if (s.has(id)) s.delete(id)
@@ -1324,31 +1360,25 @@ onBeforeUnmount(() => {
                 <span>现在的性格：{{ persona.label === '默认' ? '默认' : persona.label }}</span>
                 <span class="persona-chip__go">换一个</span>
               </RouterLink>
+              <AiSuggestions
+                :items="starterSuggestions"
+                :composer-focused="composerFocused"
+                :disabled="sending"
+                class="empty__sugg"
+                @hover="(s) => (hoveredSuggestion = s)"
+                @pick="onPickSuggestion"
+              />
             </div>
           </Transition>
 
           <template v-for="row in rows" :key="row.kind === 'day' ? row.key : uid(row.item)">
             <div v-if="row.kind === 'day'" class="day"><span>{{ row.label }}</span></div>
             <article v-else class="msg" :class="[row.item.role, { 'is-fresh': row.item.fresh }]">
-              <div
+              <AiReasoning
                 v-if="row.item.reasoning"
-                class="thinking"
-                :class="{ 'is-open': openThinking.has(uid(row.item)), 'is-live': row.item.streaming && !row.item.content }"
-              >
-                <button
-                  type="button"
-                  class="thinking__toggle"
-                  :aria-expanded="openThinking.has(uid(row.item))"
-                  @click="toggle('thinking', uid(row.item))"
-                >
-                  <Icon name="sparkle" :size="13" class="thinking__icon" />
-                  <span :class="{ 'thinking__live': row.item.streaming && !row.item.content }">{{ row.item.streaming && !row.item.content ? '正在思考…' : '思考过程' }}</span>
-                  <Icon name="chevron" :size="13" class="chev" :class="{ 'is-open': openThinking.has(uid(row.item)) }" />
-                </button>
-                <Collapse :open="openThinking.has(uid(row.item))">
-                  <div class="thinking__body">{{ row.item.reasoning }}</div>
-                </Collapse>
-              </div>
+                :text="row.item.reasoning"
+                :streaming="row.item.streaming && !row.item.content"
+              />
               <ToolSteps v-if="row.item.tools?.length" :steps="row.item.tools" />
               <TaskCard v-for="tid in taskIds(row.item.tools)" :key="tid" :task-id="tid" @finished="refreshMessages" />
               <AttachmentList v-if="row.item.attachments?.length" :items="row.item.attachments" align="end" />
@@ -1363,9 +1393,11 @@ onBeforeUnmount(() => {
               <div v-else-if="row.item.content" class="bubble">{{ row.item.content }}</div>
               <AttachmentList v-if="toolImages(row.item).length" :items="toolImages(row.item)" size="large" />
               <AttachmentList v-if="toolFiles(row.item).length" :items="toolFiles(row.item)" />
-              <InkBird
+              <AiTextLoading
                 v-if="row.item.streaming && !row.item.content && !row.item.tools?.some((t) => t.status === 'running')"
-                :label="row.item.reasoning ? '正在思考' : compactPending ? '先整理一下之前聊的' : '正在回复'"
+                compact
+                :texts="compactPending ? ['先整理一下之前聊的', '压缩早先对话要点'] : row.item.reasoning ? ['还在接着想', '马上组织回复'] : ['正在组织语言', '检索上下文记忆', '推敲回复措辞']"
+                :label="compactPending ? '正在整理上下文' : row.item.reasoning ? '正在思考' : '正在回复'"
               />
               <div class="meta">
                 <span>{{ timeOf(row.item.created_at) }}</span>
@@ -1456,10 +1488,25 @@ onBeforeUnmount(() => {
         <TransitionGroup v-if="pending.length" tag="div" name="list" class="pending">
           <div v-for="p in pending" :key="p.key" class="pending__item" :class="`is-${p.status}`" :title="p.error || p.name">
             <img v-if="p.preview" :src="p.preview" :alt="p.name" class="pending__thumb" />
-            <span v-else class="pending__file"><Icon name="file" :size="16" /><span>{{ p.name }}</span></span>
-            <span v-if="p.status === 'uploading'" class="pending__state">上传中</span>
-            <span v-else-if="p.status === 'error'" class="pending__state">失败</span>
-            <button type="button" class="pending__remove" :aria-label="`移除 ${p.name}`" @click="removePending(p)"><Icon name="x" :size="12" /></button>
+            <span v-else class="pending__file">
+              <span class="pending__ico" aria-hidden="true"><Icon name="file" :size="14" /></span>
+              <span class="pending__meta">
+                <b>{{ p.name }}</b>
+                <small>{{ p.status === 'uploading' ? '正在上传…' : p.status === 'error' ? '上传失败' : formatSize(p.size) }}</small>
+              </span>
+            </span>
+            <span class="pending__badge" :class="`is-${p.status}`" aria-hidden="true">
+              <svg v-if="p.status === 'uploading'" class="pending__ring" width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-opacity=".22" stroke-width="2" />
+                <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <svg v-else-if="p.status === 'done'" class="ku-draw-check" width="13" height="13" viewBox="0 0 16 16" fill="none">
+                <path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" pathLength="1" />
+              </svg>
+              <span v-else class="pending__errdot" />
+            </span>
+            <span v-if="p.status === 'uploading'" class="pending__bar" aria-hidden="true"><i /></span>
+            <button type="button" class="pending__remove" :aria-label="`移除 ${p.name}`" @click="removePending(p)"><Icon name="x" :size="11" /></button>
           </div>
         </TransitionGroup>
         <Transition name="fade">
@@ -1479,18 +1526,27 @@ onBeforeUnmount(() => {
           </div>
         </Transition>
         <div class="composer__box" :class="{ 'is-temp': isTemp }">
-          <textarea
-            ref="textarea"
-            v-model="input"
-            class="composer__input"
-            rows="1"
-            :placeholder="isTemp ? '临时对话，聊完就删' : `和${speaker}说点什么`"
-            aria-label="消息"
-            maxlength="4000"
-            @input="autoGrow"
-            @keydown="onKeydown"
-            @paste="onPaste"
-          />
+          <div class="composer__input-wrap">
+            <textarea
+              ref="textarea"
+              v-model="input"
+              class="composer__input"
+              rows="1"
+              :placeholder="hoveredSuggestion && !input && isEmpty ? '' : (isTemp ? '临时对话，聊完就删' : `和${speaker}说点什么`)"
+              aria-label="消息"
+              maxlength="4000"
+              @focus="composerFocused = true"
+              @blur="composerFocused = false"
+              @input="autoGrow"
+              @keydown="onKeydown"
+              @paste="onPaste"
+            />
+            <Transition name="ghost-clip">
+              <span v-if="hoveredSuggestion && !input && isEmpty" :key="hoveredSuggestion.text" class="composer__ghost" aria-hidden="true">
+                {{ hoveredSuggestion.text }}
+              </span>
+            </Transition>
+          </div>
           <div class="composer__bar">
             <button
               v-if="session.meta?.uploads"
@@ -1515,8 +1571,9 @@ onBeforeUnmount(() => {
               >
                 <ModelIcon v-if="activeModel" :model="activeModel.model" :name="activeModel.name" :size="15" />
                 <span class="picker__model">{{ activeModel ? shortName(activeModel.name) : '默认模型' }}</span>
+                <EffortGlyph v-if="thinkingOptions.length" :count="thinkingOptions.length" :level="thinkingLevelIndex" />
                 <span v-if="thinkingLabel" class="picker__think">{{ thinkingLabel }}</span>
-                <Icon name="chevron" :size="12" class="picker__chev" />
+                <Icon name="chevron" :size="12" class="picker__chev" :class="{ 'is-open': pickerOpen }" />
               </button>
               <Transition name="pop">
               <div v-if="pickerOpen" class="picker__panel" :class="{ 'has-think': thinkingOptions.length }" role="dialog" aria-label="模型与思考等级">
@@ -1553,7 +1610,9 @@ onBeforeUnmount(() => {
                       <span class="picker__opt-icon picker__opt-auto"><Icon name="sparkle" :size="14" /></span>
                       <span class="picker__opt-main">
                         <span class="picker__opt-name">默认模型</span>
-                        <Icon v-if="current?.model_id == null" name="check" :size="15" class="picker__check" />
+                        <svg v-if="current?.model_id == null" class="picker__check ku-draw-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" pathLength="1" />
+                        </svg>
                       </span>
                       <small v-if="defaultModel">跟随设置里的默认：{{ shortName(defaultModel.name) }}</small>
                     </button>
@@ -1582,7 +1641,9 @@ onBeforeUnmount(() => {
                           >
                             <Icon name="star" :size="14" />
                           </button>
-                          <Icon v-if="current?.model_id === m.id" name="check" :size="15" class="picker__check" />
+                          <svg v-if="current?.model_id === m.id" class="picker__check ku-draw-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" pathLength="1" />
+                          </svg>
                         </span>
                         <small class="picker__opt-meta">
                           <span>{{ modelTraits(m) }}</span>
@@ -1607,7 +1668,7 @@ onBeforeUnmount(() => {
                 <aside v-if="thinkingOptions.length" class="picker__reason" aria-label="思考等级">
                   <p class="picker__reason-head">思考 <span>{{ activeModel ? shortName(activeModel.name) : '' }}</span></p>
                   <button
-                    v-for="o in thinkingOptions"
+                    v-for="(o, idx) in thinkingOptions"
                     :key="o.v"
                     type="button"
                     class="picker__reason-opt"
@@ -1615,8 +1676,11 @@ onBeforeUnmount(() => {
                     :title="o.d"
                     @click="setThinking(o.v)"
                   >
+                    <EffortGlyph :count="thinkingOptions.length" :level="idx" />
                     <span>{{ o.l }}</span>
-                    <Icon v-if="thinkingValue === o.v" name="check" :size="15" class="picker__check" />
+                    <svg v-if="thinkingValue === o.v" class="picker__check ku-draw-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" pathLength="1" />
+                    </svg>
                     <small v-if="o.d">{{ o.d }}</small>
                   </button>
                 </aside>
@@ -1776,16 +1840,18 @@ onBeforeUnmount(() => {
 .thinking__live { animation: breathe 1.6s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: .45; } }
 .persona-chip {
-  display: inline-flex; align-items: center; gap: 8px; height: 36px; margin-top: 12px; padding: 0 6px 0 14px;
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 36px; margin-top: 12px; padding: 0 6px 0 14px;
   border: 0; border-radius: 9999px; background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .08); color: var(--color-text-secondary); font-size: 13px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .08); color: var(--color-text-secondary); font-size: 13px; white-space: nowrap;
   transition: background-color .16s var(--ease-kokonut), box-shadow .16s ease, color .16s ease;
 }
+.persona-chip > span:not(.persona-chip__go) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .persona-chip:hover { background: #fafafa; box-shadow: 0 2px 6px rgba(0, 0, 0, .06), 0 0 0 1px rgba(0, 0, 0, .14); color: var(--color-ink); }
 .persona-chip__go {
-  padding: 4px 10px; border-radius: 9999px; background: var(--md-primary-container);
-  color: var(--md-on-primary-container); font-size: 12px; font-weight: 600;
+  flex-shrink: 0; padding: 4px 10px; border-radius: 9999px; background: var(--md-primary-container);
+  color: var(--md-on-primary-container); font-size: 12px; font-weight: 600; white-space: nowrap;
 }
+.empty__sugg { margin-top: 22px; }
 .jump-wrap { position: relative; height: 0; z-index: 8; }
 .jump {
   position: absolute; left: 50%; bottom: 14px; z-index: 8; display: inline-flex; align-items: center; gap: 5px; height: 34px;
@@ -1835,30 +1901,7 @@ onBeforeUnmount(() => {
 .is-fresh .bubble--bot { animation: bubble-in 320ms var(--ease-kokonut) both; transform-origin: left top; }
 @keyframes bubble-in { from { opacity: 0; transform: translate3d(0, 5px, 0); filter: blur(3px); } }
 
-/* 思考过程：Gemini 风格轻量紧凑胶囊触发 + 展开左侧细线阅读块 */
-.thinking { max-width: min(680px, 100%); margin-bottom: 8px; }
-.thinking__toggle {
-  display: inline-flex; width: fit-content; max-width: 100%; align-items: center; gap: 6px;
-  height: 28px; padding: 0 10px 0 8px; margin-left: -8px;
-  border: 0; border-radius: 9999px; background: transparent;
-  color: var(--color-muted); font-size: 13px; font-weight: 500; letter-spacing: -.005em; text-align: left;
-  transition: background-color .16s var(--md-ease), color .16s ease;
-}
-.thinking__toggle:hover { background: var(--md-state-hover); color: var(--color-ink); }
-.thinking.is-open .thinking__toggle { color: var(--color-text-secondary); }
-.thinking__icon { flex-shrink: 0; color: var(--color-muted); transition: color .16s ease; }
-.thinking__toggle:hover .thinking__icon,
-.thinking.is-open .thinking__icon,
-.thinking.is-live .thinking__icon { color: var(--color-accent); }
-.thinking.is-live .thinking__icon { animation: breathe 1.6s ease-in-out infinite; }
-.chev { flex-shrink: 0; color: var(--color-tertiary); transform: rotate(90deg); transition: transform var(--motion-fast) var(--md-ease), color .16s ease; }
-.thinking__toggle:hover .chev { color: var(--color-text-secondary); }
-.chev.is-open { transform: rotate(-90deg); }
-.thinking__body {
-  margin: 6px 0 6px 2px; padding: 2px 12px 2px 14px;
-  border-left: 2px solid var(--md-outline-variant);
-  color: var(--color-muted); font-size: 13px; line-height: 1.72; white-space: pre-wrap; word-break: break-word;
-}
+/* 思考过程与等待状态已由 AiReasoning / AiTextLoading 统一承载 */
 
 /* 消息元信息与无框 M3 调性胶囊悬浮操作条 */
 .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; color: var(--color-muted); font-size: 12px; }
@@ -1868,10 +1911,10 @@ onBeforeUnmount(() => {
 .msg:hover .msg-actions, .msg:focus-within .msg-actions { opacity: 1; }
 @media (hover: none) { .msg-actions { opacity: .88; } }
 .msg-action {
-  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
+  display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
   border: 0; border-radius: 9999px; background: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .08);
-  color: var(--color-text-secondary); font-size: 11.5px; font-weight: 500; line-height: 1; cursor: pointer;
+  color: var(--color-text-secondary); font-size: 11.5px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s var(--ease-kokonut);
 }
 .msg-action:hover:not(:disabled) {
@@ -1907,11 +1950,26 @@ onBeforeUnmount(() => {
 .composer__box:focus-within {
   box-shadow: 0 6px 20px rgba(0, 0, 0, .08), 0 0 0 1px rgba(0, 0, 0, .14), 0 0 0 3px rgba(91, 122, 74, .12);
 }
+.composer__input-wrap { position: relative; width: 100%; }
 .composer__input {
   width: 100%; min-height: 36px; max-height: 220px; padding: 2px 4px 10px 0; border: 0; outline: 0; resize: none;
   background: transparent; color: var(--color-ink); font-size: 15px; line-height: 1.58;
 }
 .composer__input::placeholder { color: var(--color-tertiary); }
+.composer__ghost {
+  pointer-events: none; position: absolute; inset: 0 4px 10px 0; overflow: hidden;
+  display: flex; align-items: flex-start; padding-top: 2px;
+  color: rgba(24, 24, 27, .42); font-size: 15px; line-height: 1.58; white-space: nowrap; text-overflow: ellipsis;
+}
+.ghost-clip-enter-active {
+  transition: clip-path .3s var(--ease-kokonut), opacity .18s var(--ease-kokonut);
+}
+.ghost-clip-leave-active {
+  transition: opacity .15s var(--ease-kokonut);
+}
+.ghost-clip-enter-from { clip-path: inset(0 100% 0 0); opacity: .7; }
+.ghost-clip-enter-to { clip-path: inset(0 0% 0 0); opacity: 1; }
+.ghost-clip-leave-to { opacity: 0; }
 .composer__bar { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
 .composer__attach {
   display: inline-grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px;
@@ -1952,7 +2010,8 @@ onBeforeUnmount(() => {
   flex-shrink: 0; padding: 2px 7px; border-radius: 9999px; background: var(--md-primary-container);
   color: var(--md-on-primary-container); font-size: 11px; font-weight: 600; line-height: 1.25;
 }
-.picker__chev { flex-shrink: 0; color: var(--color-muted); transform: rotate(-90deg); }
+.picker__chev { flex-shrink: 0; color: var(--color-muted); transform: rotate(-90deg); transition: transform .18s var(--ease-kokonut); }
+.picker__chev.is-open { transform: rotate(90deg); }
 .picker__panel {
   position: absolute; left: 14px; right: auto; bottom: calc(100% + 10px); z-index: 20; display: flex;
   max-width: min(612px, calc(100vw - 32px));
@@ -1985,7 +2044,7 @@ onBeforeUnmount(() => {
 .picker__reason-head { margin: 0 6px 10px; color: var(--color-muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
 .picker__reason-head span { margin-left: 4px; color: var(--color-text-secondary); font-weight: 400; letter-spacing: 0; }
 .picker__reason-opt {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; width: 100%; padding: 9px 12px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; width: 100%; padding: 9px 12px;
   border-radius: 14px; color: var(--color-ink); font-size: 13.5px; font-weight: 500; text-align: left;
   transition: background-color .15s ease, color .15s ease;
 }
@@ -2038,8 +2097,8 @@ div.picker__opt { cursor: pointer; }
 .picker__opt-meta { display: flex !important; justify-content: space-between; gap: 10px; }
 .picker__price { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
 .picker__tag {
-  padding: 1px 7px; border-radius: 9999px; background: var(--md-primary-container);
-  color: var(--md-on-primary-container); font-size: 10px; font-weight: 600; line-height: 16px;
+  flex-shrink: 0; padding: 1px 7px; border-radius: 9999px; background: var(--md-primary-container);
+  color: var(--md-on-primary-container); font-size: 10px; font-weight: 600; line-height: 16px; white-space: nowrap;
 }
 .picker__tag.is-peak { background: rgba(181, 120, 40, .16); color: #9a5b12; }
 .picker__empty { margin: 14px 10px; color: var(--color-muted); font-size: 13px; }
@@ -2083,27 +2142,49 @@ div.picker__opt { cursor: pointer; }
 .composer__box.is-temp { border: 1.5px dashed rgba(0, 0, 0, .2); background: #f4f4f5; box-shadow: none; }
 .composer.is-dragging .composer__box { box-shadow: 0 0 0 2px var(--color-accent), 0 8px 24px rgba(0, 0, 0, .08); }
 
-/* 待发附件缩略图与胶囊预览 */
+/* 待发附件卡片：Kokonut ai-attachment / ai-upload 进度环与翡翠绿自绘对勾 */
 .pending { display: flex; flex-wrap: wrap; gap: 8px; max-width: 800px; margin: 0 auto 10px; }
 .pending__item {
-  position: relative; display: flex; align-items: center; height: 56px; min-width: 56px; max-width: 230px;
-  border: 0; border-radius: 16px; background: var(--md-surface-container-lowest);
-  box-shadow: var(--md-elev-1); overflow: hidden;
-  transition: box-shadow .16s ease;
+  position: relative; display: flex; align-items: center; gap: 8px; height: 54px; min-width: 54px; max-width: 248px;
+  border: 0; border-radius: 14px; background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .06), 0 0 0 1px rgba(0, 0, 0, .08); overflow: hidden;
+  transition: box-shadow .16s var(--ease-kokonut), transform .16s var(--ease-kokonut);
 }
-.pending__item:hover { box-shadow: var(--md-elev-2); }
-.pending__item.is-error { outline: 1.5px solid rgba(181, 51, 51, .45); }
-.pending__thumb { width: 56px; height: 56px; object-fit: cover; }
-.pending__file { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 30px 0 12px; color: var(--color-text-secondary); font-size: 13px; }
-.pending__file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); }
-.pending__state {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 4px; background: rgba(20, 20, 19, .58); color: #fff;
-  font-size: 11px; text-align: center;
+.pending__item:hover { box-shadow: 0 4px 12px rgba(0, 0, 0, .08), 0 0 0 1px rgba(0, 0, 0, .14); }
+.pending__item.is-error { box-shadow: 0 0 0 1.5px rgba(181, 51, 51, .45); }
+.pending__thumb { width: 54px; height: 54px; object-fit: cover; display: block; }
+.pending__file { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 36px 0 9px; }
+.pending__ico {
+  display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px;
+  border-radius: 8px; background: #f4f4f5; color: var(--color-ink);
 }
-.is-error .pending__state { background: var(--color-danger); }
+.pending__meta { display: grid; gap: 1px; min-width: 0; }
+.pending__meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; color: var(--color-ink); }
+.pending__meta small { font-size: 11px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.pending__badge {
+  position: absolute; bottom: 5px; left: 5px; display: inline-grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 9999px; background: rgba(255, 255, 255, .94);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+}
+.pending__file ~ .pending__badge { left: auto; bottom: auto; right: 28px; top: 50%; transform: translateY(-50%); box-shadow: none; background: transparent; }
+.pending__badge.is-uploading { color: #0284c7; }
+.pending__badge.is-done { color: #10b981; }
+.pending__badge.is-error { color: var(--color-danger); }
+.pending__ring { animation: pending-spin 1s linear infinite; }
+@keyframes pending-spin { to { transform: rotate(360deg); } }
+.pending__errdot { width: 7px; height: 7px; border-radius: 9999px; background: currentColor; }
+.pending__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px; background: rgba(14, 165, 233, .14); overflow: hidden; }
+.pending__bar i {
+  display: block; width: 46%; height: 100%; border-radius: 9999px; background: #0284c7;
+  animation: pending-sweep 1.1s ease-in-out infinite;
+}
+@keyframes pending-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(240%); }
+}
 .pending__remove {
-  position: absolute; top: 4px; right: 4px; display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center;
-  border-radius: 9999px; background: rgba(20, 20, 19, .62); color: #fff;
+  position: absolute; top: 5px; right: 5px; display: inline-grid; place-items: center; width: 18px; height: 18px;
+  border-radius: 9999px; background: rgba(24, 24, 27, .64); color: #fff;
   transition: background-color .15s ease, transform .15s ease;
 }
 .pending__remove:hover { background: var(--color-ink); transform: scale(1.06); }
@@ -2144,7 +2225,7 @@ div.picker__opt { cursor: pointer; }
     flex-direction: row; gap: 6px; padding: 10px 12px; max-height: none; border-radius: 28px 28px 0 0;
     overflow-x: auto; overflow-y: hidden;
   }
-  .picker__rail-btn { display: inline-flex; gap: 6px; width: auto; height: 34px; padding: 0 12px; border-radius: 9999px; }
+  .picker__rail-btn { display: inline-flex; flex-shrink: 0; gap: 6px; width: auto; height: 34px; padding: 0 12px; border-radius: 9999px; white-space: nowrap; }
   .picker__rail-name { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 13px; }
   .picker__main { width: auto; min-width: 0; }
   .picker__list { max-height: 46dvh; }
@@ -2153,10 +2234,11 @@ div.picker__opt { cursor: pointer; }
   .thinking__body { padding: 2px 8px 2px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .msg.is-fresh, .is-fresh .bubble--bot, .thinking__live, .thinking.is-live .thinking__icon, .reconnecting, .picker__panel { animation: none; }
-  .top-pill, .top-circle, .persona-chip, .jump, .thinking__toggle, .thinking__icon, .chev, .msg-actions, .msg-action,
-  .composer__box, .composer__attach, .composer__send, .picker__chip, .picker__rail-btn, .picker__reason-opt,
-  .picker__opt, .picker__fav, .picker__search, .temp-switch__track, .temp-switch__track span, .pending__item, .pending__remove {
+  .msg.is-fresh, .is-fresh .bubble--bot, .reconnecting, .picker__panel { animation: none; }
+  .top-pill, .top-circle, .persona-chip, .jump, .msg-actions, .msg-action,
+  .composer__box, .composer__attach, .composer__send, .picker__chip, .picker__chev, .picker__rail-btn, .picker__reason-opt,
+  .picker__opt, .picker__fav, .picker__search, .temp-switch__track, .temp-switch__track span, .pending__item, .pending__remove,
+  .ghost-clip-enter-active, .ghost-clip-leave-active {
     transition: none;
   }
 }

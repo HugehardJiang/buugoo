@@ -76,7 +76,7 @@ body {
 #app { height: 100%; }
 button, input, textarea, select { font: inherit; color: inherit; }
 a { color: inherit; text-decoration: none; }
-button { border: 0; background: none; cursor: pointer; }
+button { border: 0; padding: 0; background: none; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; }
 ::selection { background: var(--color-accent-tint); color: var(--color-ink); }
 /* 标题：全站统一现代无衬线与紧字距，自然折行避免窄屏长标题溢出 */
@@ -95,7 +95,7 @@ code { font-family: var(--font-mono); font-size: 12px; }
 
 /* Buttons（Kokonut UI：纯净白底 1px 细边胶囊、墨色高光 BookButton 主按钮与低噪幽灵） */
 .btn {
-  display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; padding: 0 16px;
+  display: inline-flex; min-height: 36px; flex-shrink: 0; align-items: center; justify-content: center; gap: 7px; padding: 0 16px;
   border: 0; border-radius: 9999px; background: #ffffff;
   color: var(--color-ink); font-size: 13px; font-weight: 500; letter-spacing: -.01em; line-height: 1; white-space: nowrap;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .09);
@@ -195,17 +195,17 @@ select.text-input { appearance: auto; }
 
 /* Chips（Kokonut zinc-100 胶囊与橄榄绿信号标签） */
 .badge-pill {
-  display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border: 1px solid rgba(0, 0, 0, .06);
+  display: inline-flex; flex-shrink: 0; align-items: center; min-height: 24px; padding: 0 10px; border: 1px solid rgba(0, 0, 0, .06);
   border-radius: var(--radius-pill); background: #f4f4f5; color: var(--color-text-secondary);
   box-shadow: none; font-size: 12px; font-weight: 500; white-space: nowrap;
 }
 .chip-note {
-  display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid rgba(91, 122, 74, .18);
+  display: inline-flex; flex-shrink: 0; align-items: center; height: 26px; padding: 0 10px; border: 1px solid rgba(91, 122, 74, .18);
   border-radius: var(--radius-pill); background: var(--md-primary-container); color: var(--md-on-primary-container);
   box-shadow: none; font-size: 12px; font-weight: 500; white-space: nowrap;
 }
 .chip-meta {
-  display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border: 1px solid rgba(0, 0, 0, .06);
+  display: inline-flex; flex-shrink: 0; align-items: center; height: 28px; padding: 0 11px; border: 1px solid rgba(0, 0, 0, .06);
   border-radius: var(--radius-pill); background: #f4f4f5; color: var(--color-text-secondary);
   box-shadow: none; font-size: 12.5px; white-space: nowrap;
 }
@@ -250,7 +250,7 @@ button.card:active, a.card:active, .card[role="button"]:active {
 .type-switch button {
   position: relative; z-index: 1;
   min-height: 30px; padding: 0 14px; border: 0; border-radius: 9999px; background: transparent;
-  color: var(--color-text-secondary); font-size: 13px; font-weight: 500;
+  color: var(--color-text-secondary); font-size: 13px; font-weight: 500; white-space: nowrap;
   transition:
     background-color 150ms var(--ease-kokonut),
     color 150ms var(--ease-kokonut),
@@ -299,7 +299,7 @@ button.card:active, a.card:active, .card[role="button"]:active {
   background: var(--ku-tray); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .04);
 }
 .ku-tray__head {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap;
   min-height: 36px; padding: 2px 12px; color: var(--color-muted); font-size: 12.5px;
 }
 .ku-tray__card {
@@ -677,12 +677,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
   font-family: var(--font-mono); font-size: inherit; line-height: inherit;
 }
 .md div.md-code.is-copy-flash pre.md-code__pre code {
-  animation: code-copy-flash 620ms var(--ease-spring);
+  animation: code-copy-flash 920ms var(--ease-kokonut, cubic-bezier(.23, 1, .32, 1));
 }
 @keyframes code-copy-flash {
-  0% { background: rgba(141, 196, 110, .28); box-shadow: inset 0 0 0 999px rgba(141, 196, 110, .06); }
-  45% { background: rgba(141, 196, 110, .18); }
-  100% { background: transparent; box-shadow: none; }
+  0% { background: rgba(91, 122, 74, .2); clip-path: inset(0 100% 0 0); }
+  28% { background: rgba(91, 122, 74, .2); clip-path: inset(0 0 0 0); }
+  62% { background: rgba(91, 122, 74, .14); clip-path: inset(0 0 0 0); }
+  100% { background: transparent; clip-path: inset(0 0 0 0); }
 }
 
 /* highlight.js 高对比度暖调深色语法配色（适配布谷暗墨代码卡片） */
@@ -775,7 +776,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .undo-bar__btn {
   flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
   min-height: 28px; padding: 0 12px; border-radius: 9999px;
-  background: #ffffff; color: #18181b; font-size: 12px; font-weight: 600;
+  background: #ffffff; color: #18181b; font-size: 12px; font-weight: 600; white-space: nowrap;
   transition: background-color 150ms ease, transform 150ms var(--ease-kokonut);
 }
 .undo-bar__btn:hover { background: #f4f4f5; }

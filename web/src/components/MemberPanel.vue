@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { api, ApiError, type BillingAccount, type Plan, type Quota } from '../api'
 import { addonPerms, dateTime, mtok, planSummary, yuan } from '../format'
 import { toast } from '../toast'
+import RollingNumber from './RollingNumber.vue'
 
 const account = ref<BillingAccount | null>(null)
 const quota = ref<Quota | null>(null)
@@ -106,9 +107,10 @@ const monthRows = computed(() => {
             <small>{{ u.unit === 'tokens' ? `${mtok(u.used)} / ${mtok(u.limit)}` : `${u.used} / ${u.limit}` }} · {{ resetText }}</small>
           </div>
           <div class="bar" role="progressbar" :aria-valuenow="pct(u.used, u.limit)" aria-valuemin="0" aria-valuemax="100">
+            <span class="bar__free" aria-hidden="true" />
             <i :style="{ width: `${pct(u.used, u.limit)}%` }" :class="{ 'is-high': pct(u.used, u.limit) >= 90 }" />
           </div>
-          <span class="row__pct">已使用 {{ pct(u.used, u.limit) }}%</span>
+          <span class="row__pct">已使用 <RollingNumber :value="pct(u.used, u.limit)" />%</span>
         </div>
       </div>
 
@@ -185,8 +187,8 @@ const monthRows = computed(() => {
 .usage__head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .usage__head h2 { margin: 0; font-family: var(--font-sans); font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
 .usage__plan {
-  display: inline-flex; align-items: center; padding: 2px 12px; border-radius: 9999px;
-  background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: 12.5px; font-weight: 500;
+  display: inline-flex; flex-shrink: 0; align-items: center; padding: 2px 12px; border-radius: 9999px;
+  background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
 .usage__summary {
   margin: 0 0 8px; padding-bottom: 16px;
@@ -199,8 +201,16 @@ const monthRows = computed(() => {
 .row__label { display: grid; gap: 3px; min-width: 0; }
 .row__label span { color: var(--color-ink); font-size: 14.5px; font-weight: 500; }
 .row__label small { color: var(--color-muted); font-size: 12.5px; }
-.bar { height: 7px; overflow: hidden; border-radius: var(--radius-pill); background: var(--md-surface-container-high); }
-.bar i { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); transition: width .5s var(--ease-editorial); }
+.bar {
+  position: relative; height: 9px; overflow: hidden; border-radius: 5px;
+  background: rgba(24, 24, 27, .05);
+}
+.bar__free {
+  position: absolute; inset: 0;
+  background-image: radial-gradient(rgba(24, 24, 27, .16) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+.bar i { position: relative; display: block; height: 100%; border-radius: inherit; background: var(--color-accent); transition: width .5s var(--ease-kokonut); }
 .bar i.is-high { background: var(--color-warning); }
 .row__pct { color: var(--color-text-secondary); font-size: 13.5px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .sec { margin: 26px 0 6px; font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--color-ink); }
@@ -223,8 +233,8 @@ const monthRows = computed(() => {
 }
 .plan:hover { box-shadow: var(--md-elev-1); transform: translateY(-2px); }
 .plan__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.plan h3 { margin: 0; font-size: 16px; font-weight: 500; letter-spacing: -.015em; }
-.price { color: var(--color-accent-active); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan h3 { margin: 0; min-width: 0; font-size: 16px; font-weight: 500; letter-spacing: -.015em; overflow-wrap: break-word; }
+.price { flex-shrink: 0; color: var(--color-accent-active); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plan p { margin: 0; }
 .desc { font-size: 13px; color: var(--color-text-secondary); line-height: 1.6; white-space: pre-wrap; }
 .buy { align-self: flex-start; margin-top: auto; padding-top: 0; }

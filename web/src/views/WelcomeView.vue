@@ -1559,6 +1559,7 @@ onBeforeUnmount(() => {
 /* ===== DeepMind 胶囊按钮系统 ===== */
 .dm-pill {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -1915,9 +1916,10 @@ onBeforeUnmount(() => {
 
 .dm-sec-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
+  gap: 14px 24px;
   margin-bottom: 56px;
 }
 
@@ -2085,6 +2087,7 @@ onBeforeUnmount(() => {
   line-height: 1.26;
   letter-spacing: -0.02em;
   color: #ffffff;
+  text-wrap: balance;
 }
 
 .dm-scard__head p {
@@ -2499,6 +2502,7 @@ onBeforeUnmount(() => {
   padding: 4px 8px;
   border-radius: 8px;
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   background: var(--color-card);
@@ -2507,6 +2511,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .dm-cap-title {
@@ -2516,6 +2521,7 @@ onBeforeUnmount(() => {
   line-height: 1.3;
   letter-spacing: -0.02em;
   color: var(--color-ink);
+  text-wrap: balance;
 }
 
 .dm-cap-desc {
@@ -2813,11 +2819,13 @@ onBeforeUnmount(() => {
   padding: 0 12px;
   border-radius: 9999px;
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   background: rgba(20, 20, 19, 0.06);
   color: var(--color-text-secondary);
   font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .dm-arena-duel {

@@ -51,9 +51,12 @@ async function download(a: Attachment) {
         <img v-if="urls[a.id]" :src="urls[a.id]" :alt="a.filename" />
       </button>
       <button v-else type="button" class="att-file" :title="`下载 ${a.filename}`" @click="download(a)">
-        <span class="att-file__icon" aria-hidden="true"><Icon name="file" :size="15" /></span>
-        <span class="att-file__name">{{ a.filename }}</span>
-        <span class="att-file__size">{{ formatSize(a.size) }}</span>
+        <span class="att-file__icon" aria-hidden="true"><Icon name="file" :size="14" /></span>
+        <span class="att-file__body">
+          <span class="att-file__name">{{ a.filename }}</span>
+          <span class="att-file__size">{{ formatSize(a.size) }}</span>
+        </span>
+        <span class="att-file__dl" aria-hidden="true"><Icon name="download" :size="13" /></span>
       </button>
     </template>
   </div>
@@ -91,22 +94,26 @@ async function download(a: Attachment) {
 .att-list--large .att-image img { width: auto; height: auto; max-width: 100%; max-height: 480px; object-fit: contain; }
 .att-list--large .att-image:hover img { transform: none; }
 .att-file {
-  display: inline-flex; align-items: center; gap: 8px; max-width: min(300px, 100%); min-height: 40px; padding: 6px 12px 6px 8px;
-  border: 1px solid rgba(20, 20, 19, .09); border-radius: 9999px; background: var(--color-surface);
+  display: inline-flex; align-items: center; gap: 9px; max-width: min(320px, 100%); min-height: 44px; padding: 6px 12px 6px 8px;
+  border: 0; border-radius: 14px; background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px rgba(0, 0, 0, .08);
   color: var(--color-text-secondary); font-size: 13px; text-align: left;
-  transition: transform .2s var(--ease-editorial), border-color .18s ease, box-shadow .2s var(--ease-editorial), color .18s ease;
+  transition: transform 180ms var(--ease-kokonut), box-shadow 180ms var(--ease-kokonut), color 150ms ease;
 }
-.att-file:hover { transform: translateY(-1px); border-color: rgba(20, 20, 19, .2); box-shadow: 0 4px 14px rgba(20, 20, 19, .06); color: var(--color-ink); }
+.att-file:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0, 0, 0, .07), 0 0 0 1px rgba(0, 0, 0, .14); color: var(--color-ink); }
 .att-file:active { transform: scale(.985); }
 .att-file__icon {
-  display: inline-grid; place-items: center; width: 26px; height: 26px; flex: 0 0 26px;
-  border-radius: 9999px; background: var(--color-card); color: var(--color-text-secondary);
+  display: inline-grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px;
+  border-radius: 9px; background: #f4f4f5; color: var(--color-ink);
 }
-.att-file__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); font-weight: 500; }
-.att-file__size {
-  flex-shrink: 0; padding: 2px 7px; border-radius: 9999px; background: var(--color-card);
-  color: var(--color-muted); font-size: 11px; font-variant-numeric: tabular-nums;
+.att-file__body { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.att-file__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); font-size: 12.5px; font-weight: 500; line-height: 1.3; }
+.att-file__size { color: var(--color-muted); font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.att-file__dl {
+  display: inline-grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 9999px;
+  color: var(--color-muted); opacity: .65; transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease;
 }
+.att-file:hover .att-file__dl { opacity: 1; background: #f4f4f5; color: var(--color-ink); }
 @media (max-width: 767px) { .att-image { width: 96px; height: 96px; border-radius: 14px; } }
 @media (prefers-reduced-motion: reduce) {
   .att-image, .att-image img, .att-file { transition: none; animation: none; }

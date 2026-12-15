@@ -86,11 +86,11 @@ async function choose(p: PersonaPreset) {
   background: var(--md-primary-container); color: var(--md-on-primary-container);
   box-shadow: var(--md-elev-1);
 }
-.card__head { display: flex; align-items: center; gap: 8px; }
-.card__label { color: var(--color-ink); font-size: 15.5px; font-weight: 500; letter-spacing: -.01em; }
+.card__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card__label { min-width: 0; color: var(--color-ink); font-size: 15.5px; font-weight: 500; letter-spacing: -.01em; word-break: keep-all; overflow-wrap: break-word; }
 .card.is-active .card__label { color: var(--md-on-primary-container); font-weight: 600; }
 .card__check {
-  display: inline-flex; width: 22px; height: 22px; margin-left: auto; align-items: center; justify-content: center;
+  display: inline-flex; flex-shrink: 0; width: 22px; height: 22px; margin-left: auto; align-items: center; justify-content: center;
   border: 0; border-radius: 50%; background: var(--md-surface-container-high); color: transparent;
   transition: background-color var(--motion-fast) var(--md-ease), color var(--motion-fast) ease, transform 240ms var(--md-ease);
 }

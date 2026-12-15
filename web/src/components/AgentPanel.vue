@@ -6,6 +6,8 @@ import { api, ApiError, type AgentAction, type AgentMessage, type AgentState, ty
 import { consoleLogin } from '../consoleToken'
 import { renderMarkdown } from '../markdown'
 import Icon from '../Icon.vue'
+import AiSuggestions, { type SuggestionChip } from './AiSuggestions.vue'
+import AiTextLoading from './AiTextLoading.vue'
 import Modal from './Modal.vue'
 import { session } from '../session'
 import { toast } from '../toast'
@@ -43,10 +45,16 @@ async function login() {
 
 const messages = computed(() => state.value?.messages ?? [])
 const modelValue = computed(() => (state.value?.model_id == null ? '' : String(state.value.model_id)))
-const examples = computed(() => {
+const exampleChips = computed<SuggestionChip[]>(() => {
+  const tints: SuggestionChip['tint'][] = ['accent', 'sky', 'orange', 'violet', 'accent', 'sky']
+  const icons: SuggestionChip['icon'][] = ['sparkle', 'settings' as never, 'clock', 'message', 'search', 'code']
   const list = ['我现在用的什么性格和模型？', '把布谷的性格换成毒舌一点的', '暂停我所有的定时任务', '别让布谷主动找我了']
   if (state.value?.admin) list.push('帮我上网找个查天气的 skill 装上', '把每天的消息上限改成 200')
-  return list
+  return list.map((text, idx) => ({
+    text,
+    icon: idx === 1 ? 'sparkle' : icons[idx % icons.length]!,
+    tint: tints[idx % tints.length]!,
+  }))
 })
 
 onMounted(async () => {
@@ -208,9 +216,12 @@ function steps(m: AgentMessage): string {
       <div ref="scroller" class="log" :class="{ 'is-empty': !messages.length && !sending }" aria-live="polite">
         <div v-if="!messages.length && !sending" class="empty">
           <p class="caption">可以这样说：</p>
-          <div class="examples">
-            <button v-for="ex in examples" :key="ex" type="button" class="example" @click="send(ex)">{{ ex }}</button>
-          </div>
+          <AiSuggestions
+            :items="exampleChips"
+            :disabled="sending"
+            class="agent-sugg"
+            @pick="(s) => send(s.text)"
+          />
         </div>
         <template v-for="m in messages" :key="m.id">
           <div v-if="m.role === 'user'" class="msg msg--user">{{ m.content }}</div>
@@ -242,7 +253,11 @@ function steps(m: AgentMessage): string {
         </template>
         <template v-if="sending">
           <div class="msg msg--user">{{ pendingText }}</div>
-          <div class="msg msg--bot typing caption">牛马正在干活<span class="dots"><i /><i /><i /></span></div>
+          <AiTextLoading
+            compact
+            :texts="['正在翻查设置', '整理改动清单', '确认修改范围']"
+            label="牛马正在干活"
+          />
         </template>
       </div>
 
@@ -292,13 +307,7 @@ function steps(m: AgentMessage): string {
 .empty { margin: auto 0; }
 /* 还没聊的时候不占那么高，只放几个示例 */
 .log.is-empty { height: auto; min-height: 0; padding: 18px 20px; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.example {
-  padding: 8px 16px; border: 0; border-radius: 9999px;
-  background: var(--md-surface-container-lowest); color: var(--color-text-secondary); font-size: 13px; text-align: left; overflow-wrap: anywhere;
-  transition: background-color var(--motion-fast) var(--md-ease), color var(--motion-fast) ease, box-shadow var(--motion-fast) var(--md-ease), transform var(--motion-fast) var(--md-ease);
-}
-.example:hover { background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: var(--md-elev-1); transform: translateY(-1px); }
+.agent-sugg { justify-content: flex-start; margin-top: 8px; }
 .msg { max-width: 86%; padding: 11px 15px; border-radius: 18px; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
 .msg--user { align-self: flex-end; border-bottom-right-radius: 6px; background: var(--color-ink); color: #fff; white-space: pre-wrap; }
 .msg--bot {
@@ -328,12 +337,6 @@ function steps(m: AgentMessage): string {
 .action__state { display: flex; align-items: center; gap: 5px; margin: 8px 0 0; font-weight: 500; }
 .is-done .action__state { color: var(--color-success); }
 .is-failed .action__state { color: var(--color-danger); }
-.typing { display: flex; align-items: center; gap: 6px; }
-.dots { display: inline-flex; gap: 3px; }
-.dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: blink 1.2s infinite ease-in-out; }
-.dots i:nth-child(2) { animation-delay: .2s; }
-.dots i:nth-child(3) { animation-delay: .4s; }
-@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 .compose { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; }
 .compose__input { flex: 1; min-height: 42px; max-height: 160px; resize: vertical; line-height: 1.5; border-radius: 16px; padding: 10px 14px; }
 @media (max-width: 600px) {

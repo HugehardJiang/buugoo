@@ -312,7 +312,7 @@ function pick(id: string) {
 .settings__tab {
   position: relative; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px;
   border: 0; border-radius: 10px; box-shadow: none;
-  color: var(--color-text-secondary); font-size: 13.5px; font-weight: 450; text-align: left;
+  color: var(--color-text-secondary); font-size: 13.5px; font-weight: 450; text-align: left; white-space: nowrap;
   transition: background-color var(--motion-fast) var(--ease-kokonut), color var(--motion-fast) ease, transform var(--motion-fast) var(--ease-kokonut);
 }
 .settings__tab :deep(svg) { flex-shrink: 0; color: var(--color-muted); transition: color var(--motion-fast) ease; }
