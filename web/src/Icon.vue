@@ -1,5 +1,5 @@
 <script lang="ts">
-export type IconName = 'message' | 'book' | 'settings' | 'plus' | 'menu' | 'edit' | 'trash' | 'chevron' | 'clip' | 'file' | 'search' | 'code' | 'globe' | 'x' | 'brain' | 'folder' | 'image' | 'check' | 'sparkle' | 'download' | 'clock' | 'link' | 'note' | 'refresh' | 'grid' | 'ghost' | 'sidebar' | 'more' | 'mask' | 'star'
+export type IconName = 'message' | 'book' | 'settings' | 'plus' | 'menu' | 'edit' | 'trash' | 'chevron' | 'clip' | 'file' | 'search' | 'code' | 'globe' | 'x' | 'brain' | 'folder' | 'image' | 'check' | 'sparkle' | 'download' | 'clock' | 'link' | 'note' | 'wallet' | 'refresh' | 'grid' | 'ghost' | 'sidebar' | 'more' | 'mask' | 'star'
 </script>
 
 <script setup lang="ts">
@@ -63,6 +63,10 @@ defineProps<{ name: IconName; size?: number }>()
     <template v-else-if="name === 'note'">
       <path d="M6 3h9l4 4v14H6z" />
       <path d="M15 3v4h4M9 12h6M9 16h4" />
+    </template>
+    <template v-else-if="name === 'wallet'">
+      <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+      <path d="M15.5 12a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M3 9.5h18" />
     </template>
     <template v-else-if="name === 'edit'">
       <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />

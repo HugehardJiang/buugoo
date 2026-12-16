@@ -70,6 +70,7 @@ type Config struct {
 	Home      HomeConfig      `koanf:"home"`
 	Proactive ProactiveConfig `koanf:"proactive"`
 	Tasks     TasksConfig     `koanf:"tasks"`
+	Ledger    LedgerConfig    `koanf:"ledger"`
 	Channels  ChannelsConfig  `koanf:"channels"`
 
 	// path 记录实际加载的配置文件路径（未加载文件时为空），不参与反序列化。
@@ -249,6 +250,11 @@ type TasksConfig struct {
 	// MaxRunning 是同时跑的任务数（所有用户一起算）；PerUser 是每人同时跑几个，多的排队。
 	MaxRunning int `koanf:"max_running"`
 	PerUser    int `koanf:"per_user"`
+}
+
+// LedgerConfig 是 AI 记账与财务分析功能开关。
+type LedgerConfig struct {
+	Enabled bool `koanf:"enabled"`
 }
 
 // UploadsConfig 是文件上传配置。
@@ -563,6 +569,7 @@ func Default() *Config {
 		Uploads: UploadsConfig{MaxFileMB: 20, MaxFiles: 8, UserQuotaMB: 500, DocChars: 20000},
 		Tasks: TasksConfig{Enabled: true, DefaultBudget: 1_000_000, MaxBudget: 5_000_000, MaxRounds: 40,
 			MaxDuration: 30 * time.Minute, MaxRunning: 2, PerUser: 1},
+		Ledger:   LedgerConfig{Enabled: true},
 		Admin:    AdminConfig{Password: DefaultAdminPassword},
 		Channels: ChannelsConfig{QQ: QQChannelConfig{AutoAcceptFriend: true}},
 		Proactive: ProactiveConfig{Reminders: true, Care: true, CareMode: CareAuto, QuietStart: "23:00", QuietEnd: "08:00",

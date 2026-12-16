@@ -44,6 +44,7 @@ var layout = []section{
 	{"chat", "上下文", []string{"chat.summarize", "chat.compact_at", "chat.keep_recent"}},
 	{"chat", "Cosplay", []string{"chat.character_max_runes"}},
 	{"chat", "后台任务", []string{"tasks.enabled", "tasks.default_budget", "tasks.max_budget", "~tasks.max_rounds", "~tasks.max_duration", "~tasks.max_running", "~tasks.per_user"}},
+	{"chat", "记账", []string{"ledger.enabled"}},
 	{"chat", "每日限额", []string{"quota.daily_messages", "quota.daily_tokens", "quota.daily_searches", "quota.exempt_admins"}},
 	{"chat", "性格", []string{"persona.disabled_presets", "~persona.file"}},
 

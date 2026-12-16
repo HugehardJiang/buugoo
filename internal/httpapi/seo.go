@@ -52,6 +52,7 @@ var privateSEORoutes = []string{
 	"/tasks",
 	"/bgtasks",
 	"/channels",
+	"/ledger",
 }
 
 // routeSEO 注册搜索引擎与订阅相关的公开服务端接口。

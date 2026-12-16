@@ -32,6 +32,7 @@ export interface Meta {
   opencode?: boolean
   bg_tasks?: boolean
   channels?: boolean
+  ledger?: boolean
   // billing 为 true 时有会员系统（多用户版）。
   billing?: boolean
   // home 是多用户版未登录时介绍主页的标题和标语，空字符串表示用内置的。
@@ -943,6 +944,190 @@ export interface CmsHomeConfig {
   footer: CmsHomeFooter
 }
 
+export type LedgerDirection = 'expense' | 'income' | 'refund'
+export type LedgerSource = 'chat' | 'manual' | 'image'
+
+export interface LedgerCategoryDef {
+  id?: number
+  direction: 'expense' | 'income'
+  name: string
+  color: string
+  custom: boolean
+}
+
+export interface LedgerGroup {
+  id: number
+  title: string
+  direction: 'expense' | 'income'
+  reported_total_cents: number
+  start_date: string
+  end_date: string
+  source: LedgerSource
+  conversation_id?: number
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export interface LedgerEntry {
+  id: number
+  group_id?: number
+  direction: LedgerDirection
+  record_kind: 'item' | 'summary'
+  amount_cents: number
+  category: string
+  title: string
+  note: string
+  account: string
+  start_date: string
+  end_date: string
+  exclude_from_stats: boolean
+  is_large: boolean
+  source: LedgerSource
+  conversation_id?: number
+  created_at: string
+  updated_at: string
+}
+
+export interface LedgerBudget {
+  id: number
+  month: string
+  category: string
+  limit_cents: number
+  updated_at: string
+}
+
+export interface LedgerItemInput {
+  direction?: LedgerDirection
+  amount_cents: number
+  category: string
+  title?: string
+  note?: string
+  account?: string
+  start_date?: string
+  end_date?: string
+  is_large?: boolean
+  exclude_from_stats?: boolean
+  source?: LedgerSource
+}
+
+export interface LedgerBatchInput {
+  title?: string
+  direction?: LedgerDirection
+  start_date?: string
+  end_date?: string
+  reported_total_cents?: number
+  reconcile_existing?: boolean
+  account?: string
+  note?: string
+  source?: LedgerSource
+  breakdown_items?: LedgerItemInput[]
+  extra_items?: LedgerItemInput[]
+}
+
+export interface LedgerReceipt {
+  group_id?: number
+  title: string
+  direction: LedgerDirection
+  start_date: string
+  end_date: string
+  reported_total_cents: number
+  existing_deducted_cents: number
+  remainder_cents: number
+  total_added_cents: number
+  effective_total_cents: number
+  entries: LedgerEntry[]
+}
+
+export interface LedgerBatchResult {
+  group?: LedgerGroup
+  entries: LedgerEntry[]
+  receipt: LedgerReceipt
+}
+
+export interface LedgerDeleteSnapshot {
+  group?: LedgerGroup
+  entries: LedgerEntry[]
+}
+
+export interface LedgerOverview {
+  start_date: string
+  end_date: string
+  mode: 'prorated' | 'recorded'
+  exclude_large: boolean
+  summary: {
+    net_expense_cents: number
+    gross_expense_cents: number
+    refund_cents: number
+    income_cents: number
+    net_balance_cents: number
+    daily_avg_expense_cents: number
+    prev_net_expense_cents: number
+    prev_income_cents: number
+    prev_net_balance_cents: number
+    expense_delta_pct: number
+    income_delta_pct: number
+    itemized_expense_cents: number
+    unitemized_expense_cents: number
+    itemized_ratio_pct: number
+    large_expense_cents: number
+    excluded_expense_cents: number
+    entry_count: number
+    days: number
+  }
+  budget: {
+    month: string
+    total_budget_id?: number
+    total_limit_cents: number
+    month_spent_cents: number
+    remaining_cents: number
+    pct: number
+    days_in_month: number
+    days_elapsed: number
+    days_remaining: number
+    safe_daily_cents: number
+    projected_month_cents: number
+    warn: boolean
+    over_budget: boolean
+    category_budgets: {
+      id: number
+      month: string
+      category: string
+      limit_cents: number
+      spent_cents: number
+      pct: number
+      over_budget: boolean
+    }[]
+  }
+  segment_names: string[]
+  daily: {
+    date: string
+    expense_cents: number
+    income_cents: number
+    balance_cents: number
+    prev_expense_cents: number
+    prev_income_cents: number
+    prev_balance_cents: number
+    prorated_expense_cents: number
+    has_summary: boolean
+    segments: number[]
+  }[]
+  events: { date: string; label: string }[]
+  categories: {
+    direction: string
+    category: string
+    color: string
+    cents: number
+    count: number
+    pct: number
+    is_summary: boolean
+  }[]
+  available_categories: LedgerCategoryDef[]
+  budgets: LedgerBudget[]
+  groups: LedgerGroup[]
+  entries: LedgerEntry[]
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -1297,6 +1482,36 @@ export const api = {
     request<CmsPostDetailResponse>('GET', `/cms/posts/${encodeURIComponent(slug)}`),
   recordCmsPostView: (slug: string) =>
     request<{ view_count: number; counted: boolean }>('POST', `/cms/posts/${encodeURIComponent(slug)}/view`),
+  ledgerOverview: (params: { start_date?: string; end_date?: string; exclude_large?: boolean; mode?: 'prorated' | 'recorded' } = {}) => {
+    const qs = new URLSearchParams()
+    if (params.start_date) qs.set('start_date', params.start_date)
+    if (params.end_date) qs.set('end_date', params.end_date)
+    if (params.exclude_large) qs.set('exclude_large', '1')
+    if (params.mode) qs.set('mode', params.mode)
+    const query = qs.toString()
+    return request<LedgerOverview>('GET', `/ledger/overview${query ? `?${query}` : ''}`)
+  },
+  ledgerCreateBatch: (input: LedgerBatchInput) => request<LedgerBatchResult>('POST', '/ledger/batches', input),
+  ledgerSplitGroup: (groupId: number, item: LedgerItemInput) => request<LedgerBatchResult>('POST', `/ledger/groups/${groupId}/split`, item),
+  ledgerUpdateEntry: (id: number, patch: Partial<LedgerItemInput> & { adjust_remainder?: boolean }) =>
+    request<LedgerEntry>('PUT', `/ledger/entries/${id}`, patch),
+  ledgerDeleteEntry: (id: number) => request<LedgerDeleteSnapshot>('DELETE', `/ledger/entries/${id}`),
+  ledgerDeleteGroup: (id: number) => request<LedgerDeleteSnapshot>('DELETE', `/ledger/groups/${id}`),
+  ledgerRestore: (snapshot: LedgerDeleteSnapshot) => request<{ ok: boolean }>('POST', '/ledger/restore', snapshot),
+  ledgerUpsertBudget: (input: { month?: string; category?: string; limit_cents: number }) =>
+    request<LedgerBudget>('PUT', '/ledger/budgets', input),
+  ledgerDeleteBudget: (id: number) => request<void>('DELETE', `/ledger/budgets/${id}`),
+  ledgerCreateCategory: (input: { direction: 'expense' | 'income'; name: string; color?: string }) =>
+    request<LedgerCategoryDef>('POST', '/ledger/categories', input),
+  ledgerDeleteCategory: (id: number) => request<void>('DELETE', `/ledger/categories/${id}`),
+  ledgerExportBlob: async (format: 'csv' | 'json', startDate?: string, endDate?: string): Promise<Blob> => {
+    const qs = new URLSearchParams({ format })
+    if (startDate) qs.set('start_date', startDate)
+    if (endDate) qs.set('end_date', endDate)
+    const resp = await fetch(`/api/v1/ledger/export?${qs}`, { headers: headers(false) })
+    if (!resp.ok) throw await toError(resp)
+    return resp.blob()
+  },
 }
 
 export interface ChatHandlers {

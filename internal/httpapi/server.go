@@ -13,6 +13,7 @@ import (
 	"github.com/HugehardJiang/buugoo/internal/cms"
 	"github.com/HugehardJiang/buugoo/internal/cosplay"
 	"github.com/HugehardJiang/buugoo/internal/dbmove"
+	"github.com/HugehardJiang/buugoo/internal/ledger"
 	"github.com/HugehardJiang/buugoo/internal/mcp"
 	"github.com/HugehardJiang/buugoo/internal/memo"
 	"github.com/HugehardJiang/buugoo/internal/notice"
@@ -84,6 +85,7 @@ type Deps struct {
 	Restart    func()
 	Supervised bool
 	Todos      *todo.Service
+	Ledger     *ledger.Service
 	// OpenCode 是 OpenCode Go 的导入、个人添加和官网同步。
 	OpenCode *opencode.Importer
 	// Billing、Accounts 为空时不提供会员和用户管理（single 模式）。
@@ -321,6 +323,9 @@ func New(d Deps) http.Handler {
 		priv.DELETE("/todos/:id", s.deleteTodo)
 		priv.POST("/todos/clear-done", s.clearDoneTodos)
 	}
+	if s.Ledger != nil {
+		s.routeLedger(priv)
+	}
 
 	// QQ（NapCat）的反向 WebSocket 连接，用访问令牌鉴权。
 	if s.Channels != nil {
@@ -406,6 +411,8 @@ func (s *server) meta(c echo.Context) error {
 		"bg_tasks": s.Config.Tasks.Enabled && s.Tasks != nil,
 		// channels 为 true 时显示「聊天软件」入口。
 		"channels": s.Channels != nil && len(s.Channels.Enabled()) > 0,
+		// ledger 为 true 时显示「记账」入口并启用记账接口。
+		"ledger": s.Config != nil && s.Config.Ledger.Enabled && s.Ledger != nil,
 		// home 是多用户版未登录时介绍主页的标题和标语，空字符串表示用内置的。
 		"home": map[string]string{"title": s.Config.Home.Title, "tagline": s.Config.Home.Tagline},
 		// billing 为 true 时设置页显示「会员」（多用户版）。
@@ -552,6 +559,13 @@ func toAPIError(err error) *apiError {
 	case errors.As(err, &todoErr):
 		return &apiError{Status: http.StatusBadRequest, Code: "invalid_todo", Message: todoErr.Msg}
 	case errors.Is(err, todo.ErrNotFound):
+		return &apiError{Status: http.StatusNotFound, Code: "not_found", Message: err.Error()}
+	}
+	var ledgerErr *ledger.UserError
+	switch {
+	case errors.As(err, &ledgerErr):
+		return &apiError{Status: http.StatusBadRequest, Code: "invalid_ledger", Message: ledgerErr.Msg}
+	case errors.Is(err, ledger.ErrNotFound):
 		return &apiError{Status: http.StatusNotFound, Code: "not_found", Message: err.Error()}
 	}
 	if ee := extensionError(err); ee != nil {

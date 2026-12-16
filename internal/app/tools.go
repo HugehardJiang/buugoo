@@ -11,6 +11,7 @@ import (
 	"github.com/HugehardJiang/buugoo/internal/bgtask"
 	"github.com/HugehardJiang/buugoo/internal/config"
 	"github.com/HugehardJiang/buugoo/internal/cosplay"
+	"github.com/HugehardJiang/buugoo/internal/ledger"
 	"github.com/HugehardJiang/buugoo/internal/mcp"
 	"github.com/HugehardJiang/buugoo/internal/memo"
 	"github.com/HugehardJiang/buugoo/internal/models"
@@ -48,6 +49,8 @@ type toolProvider struct {
 	memos *memo.Service
 	// todos 不为空时提供待办清单的工具。
 	todos *todo.Service
+	// ledger 不为空时提供聊天记账与查账工具。
+	ledger *ledger.Service
 	// limiter 不为空时给联网搜索和读网页计量（多用户版）。
 	limiter *quota.Limiter
 	// store 不为空时提供翻看记忆出处的工具。
@@ -233,6 +236,14 @@ func (p *toolProvider) build(ctx context.Context, u *store.User, conv *store.Con
 	}
 	if p.todos != nil {
 		opts.Extra = append(opts.Extra, todo.Tools(p.todos, u.ID, turnID(), time.Now)...)
+	}
+	if p.ledger != nil && !task && (conv == nil || !conv.Temporary) {
+		var convID *uint64
+		if conv != nil && conv.ID > 0 {
+			id := conv.ID
+			convID = &id
+		}
+		opts.Extra = append(opts.Extra, ledger.Tools(p.ledger, u.ID, convID, turnID(), time.Now)...)
 	}
 	if p.characters != nil && p.store != nil && conv != nil && conv.Cosplay() && !task {
 		opts.Extra = append(opts.Extra, evolveTools(p.store, p.characters, u, conv)...)

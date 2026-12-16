@@ -836,3 +836,76 @@ type BillingSetting struct {
 	Value     string `gorm:"type:text"`
 	UpdatedAt time.Time
 }
+
+// 记账系统方向、记录类型与来源常量。
+const (
+	LedgerExpense = "expense"
+	LedgerIncome  = "income"
+	LedgerRefund  = "refund"
+
+	LedgerKindItem    = "item"
+	LedgerKindSummary = "summary"
+
+	LedgerSourceChat   = "chat"
+	LedgerSourceManual = "manual"
+	LedgerSourceImage  = "image"
+)
+
+// LedgerGroup 是一次记账批次（尤其用于汇总 + 其中拆解 + 额外追加的关联归档）。
+type LedgerGroup struct {
+	ID                 uint64    `gorm:"primaryKey" json:"id"`
+	UserID             uint64    `gorm:"index:idx_ledger_groups_user_date,priority:1;not null" json:"-"`
+	Title              string    `gorm:"size:120;not null;default:''" json:"title"`
+	Direction          string    `gorm:"size:16;not null;default:'expense'" json:"direction"`
+	ReportedTotalCents int64     `gorm:"not null;default:0" json:"reported_total_cents"`
+	StartDate          string    `gorm:"size:10;index:idx_ledger_groups_user_date,priority:2;not null" json:"start_date"`
+	EndDate            string    `gorm:"size:10;index:idx_ledger_groups_user_date,priority:3;not null" json:"end_date"`
+	Source             string    `gorm:"size:16;not null;default:'manual'" json:"source"`
+	ConversationID     *uint64   `gorm:"index" json:"conversation_id,omitempty"`
+	Note               string    `gorm:"size:500;not null;default:''" json:"note"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
+}
+
+// LedgerEntry 是用户的一笔收支、退款冲抵或自动算出的未细分汇总余项。金额一律用整数「分」存储。
+type LedgerEntry struct {
+	ID               uint64    `gorm:"primaryKey" json:"id"`
+	UserID           uint64    `gorm:"index:idx_ledger_entries_user_range,priority:1;index:idx_ledger_entries_user_group,priority:1;not null" json:"-"`
+	GroupID          *uint64   `gorm:"index:idx_ledger_entries_user_group,priority:2" json:"group_id,omitempty"`
+	Direction        string    `gorm:"size:16;not null;default:'expense'" json:"direction"`
+	RecordKind       string    `gorm:"size:16;not null;default:'item'" json:"record_kind"`
+	AmountCents      int64     `gorm:"not null" json:"amount_cents"`
+	Category         string    `gorm:"size:40;not null" json:"category"`
+	Title            string    `gorm:"size:120;not null;default:''" json:"title"`
+	Note             string    `gorm:"size:500;not null;default:''" json:"note"`
+	Account          string    `gorm:"size:40;not null;default:''" json:"account"`
+	StartDate        string    `gorm:"size:10;index:idx_ledger_entries_user_range,priority:3;not null" json:"start_date"`
+	EndDate          string    `gorm:"size:10;index:idx_ledger_entries_user_range,priority:2;not null" json:"end_date"`
+	ExcludeFromStats bool      `gorm:"not null;default:false" json:"exclude_from_stats"`
+	IsLarge          bool      `gorm:"not null;default:false" json:"is_large"`
+	Source           string    `gorm:"size:16;not null;default:'manual'" json:"source"`
+	ConversationID   *uint64   `gorm:"index" json:"conversation_id,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// LedgerBudget 是月度总预算或分类预算（Month 为空表示每月默认，Category 为空表示总预算）。
+type LedgerBudget struct {
+	ID         uint64    `gorm:"primaryKey" json:"id"`
+	UserID     uint64    `gorm:"uniqueIndex:idx_ledger_budgets_user_month_cat,priority:1;not null" json:"-"`
+	Month      string    `gorm:"size:7;uniqueIndex:idx_ledger_budgets_user_month_cat,priority:2;not null;default:''" json:"month"`
+	Category   string    `gorm:"size:40;uniqueIndex:idx_ledger_budgets_user_month_cat,priority:3;not null;default:''" json:"category"`
+	LimitCents int64     `gorm:"not null;default:0" json:"limit_cents"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// LedgerCategory 是用户自定义的记账分类。
+type LedgerCategory struct {
+	ID        uint64    `gorm:"primaryKey" json:"id"`
+	UserID    uint64    `gorm:"uniqueIndex:idx_ledger_cats_user_dir_name,priority:1;not null" json:"-"`
+	Direction string    `gorm:"size:16;uniqueIndex:idx_ledger_cats_user_dir_name,priority:2;not null" json:"direction"`
+	Name      string    `gorm:"size:40;uniqueIndex:idx_ledger_cats_user_dir_name,priority:3;not null" json:"name"`
+	Color     string    `gorm:"size:16;not null;default:''" json:"color"`
+	SortOrder int       `gorm:"not null;default:0" json:"sort_order"`
+	CreatedAt time.Time `json:"created_at"`
+}

@@ -27,6 +27,7 @@ import (
 	"github.com/HugehardJiang/buugoo/internal/dbmove"
 	"github.com/HugehardJiang/buugoo/internal/emotion"
 	"github.com/HugehardJiang/buugoo/internal/httpapi"
+	"github.com/HugehardJiang/buugoo/internal/ledger"
 	"github.com/HugehardJiang/buugoo/internal/llm"
 	"github.com/HugehardJiang/buugoo/internal/llm/provider"
 	"github.com/HugehardJiang/buugoo/internal/mcp"
@@ -197,6 +198,11 @@ func build(ctx context.Context, cfg *config.Config, log *slog.Logger, db *gormst
 	toolsProv.memos = memoSvc
 	todoSvc := todo.New(db.Gorm(), loc)
 	toolsProv.todos = todoSvc
+	var ledgerSvc *ledger.Service
+	if cfg.Ledger.Enabled {
+		ledgerSvc = ledger.New(db.Gorm(), loc)
+		toolsProv.ledger = ledgerSvc
+	}
 	toolsProv.limiter = limiter
 	toolsProv.store, toolsProv.loc = db, loc
 	toolsProv.characters = characterSvc
@@ -296,7 +302,7 @@ func build(ctx context.Context, cfg *config.Config, log *slog.Logger, db *gormst
 		Config: cfg, Store: db, Auth: authSvc, Chat: chatSvc, Memories: memory.NewManager(db.Memories(), vs), Compactor: compactor,
 		Quota: limiter, Models: modelSvc, Reembed: memory.NewReembedder(db.Memories(), emb, vs, log),
 		Uploads: uploadSvc, Emotion: emo, Persona: personas, Channels: hub, Logger: log,
-		Skills: skillSvc, Plugins: pluginSvc, Memos: memoSvc, Characters: characterSvc, Notices: noticeSvc, CMS: cmsSvc, Tasks: taskSvc, APIKeys: apiKeys, APISettings: apiSettings, Todos: todoSvc, Billing: billingSvc, Accounts: accountSvc,
+		Skills: skillSvc, Plugins: pluginSvc, Memos: memoSvc, Characters: characterSvc, Notices: noticeSvc, CMS: cmsSvc, Tasks: taskSvc, APIKeys: apiKeys, APISettings: apiSettings, Todos: todoSvc, Ledger: ledgerSvc, Billing: billingSvc, Accounts: accountSvc,
 		Agent: agent.New(agent.Deps{DB: db.Gorm(), Users: db.Users(), Reminders: toolsProv.reminders, Models: modelSvc,
 			Quota: limiter, Skills: skillSvc, Plugins: pluginSvc, Config: cfg, Box: box, Logger: log,
 			Runner: func(ctx context.Context, u *store.User) tools.Runner { return toolsProv.python(ctx, u) }}),

@@ -21,6 +21,7 @@ import {
   type CharacterCard,
   type CharacterMemory,
   type ToolEvent,
+  type LedgerReceipt,
 } from '../api'
 import Icon from '../Icon.vue'
 import AttachmentList from '../components/AttachmentList.vue'
@@ -32,6 +33,7 @@ import AiSuggestions, { type SuggestionChip } from '../components/AiSuggestions.
 import EffortGlyph from '../components/EffortGlyph.vue'
 import ToolSteps from '../components/ToolSteps.vue'
 import TaskCard from '../components/TaskCard.vue'
+import LedgerReceiptCard from '../components/LedgerReceiptCard.vue'
 import ThinkingSlider from '../components/ThinkingSlider.vue'
 import ModelIcon from '../components/ModelIcon.vue'
 import CosplayPicker from '../components/CosplayPicker.vue'
@@ -261,6 +263,21 @@ function taskIds(tools?: ToolEvent[]): number[] {
   return out
 }
 
+// ledgerReceipts 从记账工具记录的 detail 里提取结构化入账回执卡片。
+function ledgerReceipts(tools?: ToolEvent[]): LedgerReceipt[] {
+  const out: LedgerReceipt[] = []
+  for (const t of tools ?? []) {
+    if ((t.name !== 'ledger_record' && t.name !== 'ledger_split_summary') || t.status !== 'done' || !t.detail) continue
+    try {
+      const parsed = JSON.parse(t.detail) as { ledger_receipt?: LedgerReceipt }
+      if (parsed?.ledger_receipt?.entries?.length) out.push(parsed.ledger_receipt)
+    } catch {
+      /* 不是记账回执 */
+    }
+  }
+  return out
+}
+
 function uid(it: Item) {
   return it.key ?? it.id
 }
@@ -337,21 +354,30 @@ async function loadInitial() {
     loadError.value = errText(e, '加载失败')
     return
   }
+  if (route.query.new) {
+    await startNewFromSidebar()
+    return
+  }
   const wanted = Number(route.query.c)
   const target = convs.value.find((c) => c.id === wanted) ?? convs.value[0]
   if (target) await openConversation(target.id)
-  if (route.query.new) await startNewFromSidebar()
 }
 
-// 侧栏的「新对话」：跳到 /?new=… ，这里新建（或复用空的）对话。
+// 侧栏的「新对话」或从「记账」跳转复盘：跳到 /?new=… ，这里新建（或复用空的）对话并按需预填提示词。
 async function startNewFromSidebar() {
+  const promptText = typeof route.query.prompt === 'string' ? route.query.prompt : ''
   await newConversation()
+  if (promptText) {
+    input.value = promptText
+    await nextTick()
+    autoGrow()
+  }
   textarea.value?.focus()
 }
 watch(
-  () => route.query.new,
-  (v, old) => {
-    if (v && v !== old && convs.value.length) startNewFromSidebar()
+  () => [route.query.new, route.query.prompt],
+  ([v], [old]) => {
+    if (v && v !== old && convs.value.length) void startNewFromSidebar()
   },
 )
 
@@ -399,7 +425,7 @@ function openDraft() {
   items.value = []
   hasMore.value = false
   loadError.value = ''
-  if (route.query.c || route.query.new) router.replace({ query: {} })
+  if (route.query.c || route.query.new || route.query.prompt) router.replace({ query: {} })
 }
 
 // saveDraft 发第一条消息前把草稿真正建出来，返回新对话的编号。
@@ -1381,6 +1407,7 @@ onBeforeUnmount(() => {
               />
               <ToolSteps v-if="row.item.tools?.length" :steps="row.item.tools" />
               <TaskCard v-for="tid in taskIds(row.item.tools)" :key="tid" :task-id="tid" @finished="refreshMessages" />
+              <LedgerReceiptCard v-for="(rc, ri) in ledgerReceipts(row.item.tools)" :key="`${rc.group_id ?? 0}-${ri}`" :receipt="rc" />
               <AttachmentList v-if="row.item.attachments?.length" :items="row.item.attachments" align="end" />
               <div v-if="row.item.role === 'assistant'" class="bubbles">
                 <div

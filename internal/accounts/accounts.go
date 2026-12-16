@@ -26,6 +26,7 @@ func (e *UserError) Error() string { return e.Msg }
 var userTables = []string{
 	"messages", "attachments", "conversations", "memory_usages", "memories", "emotion_events", "emotion_states",
 	"reminders", "channel_bindings", "agent_actions", "agent_messages", "memo_pages", "todos", "usage_daily", "characters", "notice_reads", "api_keys", "character_revisions", "bg_tasks",
+	"ledger_entries", "ledger_groups", "ledger_budgets", "ledger_categories",
 }
 
 // Row 是用户列表里的一行。
