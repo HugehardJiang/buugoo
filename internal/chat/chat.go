@@ -47,6 +47,7 @@ var (
 	ErrCharacterNotFound  = errors.New("没有这张角色卡，可能已经被删掉了")
 	ErrCharacterMemory    = errors.New("记忆方式无效（可选 full、read、off）")
 	ErrCharacterCombo     = errors.New("Cosplay 对话不能同时是临时对话或聊天软件的对话")
+	ErrTempPin            = errors.New("临时对话不能置顶")
 	ErrAttachmentNotFound = errors.New("附件不存在或已经发送过，请重新上传")
 	ErrTooManyFiles       = errors.New("附带的文件太多")
 	ErrUploadsDisabled    = errors.New("当前不支持上传文件")

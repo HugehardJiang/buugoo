@@ -109,6 +109,8 @@ type Conversation struct {
 	// UseContext 表示临时对话里是否参考已有的记忆和现在的心情（只读，不会改变它们）。
 	Temporary  bool `gorm:"not null;default:false"`
 	UseContext bool `gorm:"not null;default:false"`
+	// PinnedAt 不为空表示已在侧栏置顶，按置顶时间倒序排在前面。
+	PinnedAt *time.Time
 	// CharacterID 不为空表示 Cosplay 对话：AI 扮演这张角色卡（CharacterName 是建对话时的卡名）。
 	// CharacterMemory 是这段对话和布谷的记忆怎么相处，见 CharacterMemory* 常量。
 	CharacterID     *uint64 `gorm:"index"`

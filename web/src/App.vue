@@ -2,9 +2,10 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from './Icon.vue'
-import { api } from './api'
+import { api, type Conversation } from './api'
 import { connectedCount, refreshChannels } from './channelState'
-import { activeConvId, navOpen, openConvHandler, recentConvs, recentQuery, searching, sidebarCollapsed, wideScreen } from './sidebarState'
+import { activeConvId, navOpen, openConvHandler, recentConvs, recentQuery, searching, sidebarCollapsed, syncConversation, wideScreen } from './sidebarState'
+import { toast } from './toast'
 import Avatar from './components/Avatar.vue'
 import Lightbox from './components/Lightbox.vue'
 import PublicHeader from './components/PublicHeader.vue'
@@ -73,10 +74,35 @@ const filteredConvs = computed(() => {
   const q = recentQuery.value.trim().toLowerCase()
   return recentConvs.value.filter((c) => !q || convTitle(c).toLowerCase().includes(q))
 })
-// 聊天软件里的对话放在「最近」上面（像 claude.ai 的「已置顶」），不用翻到底才看得到。
-const extConvs = computed(() => filteredConvs.value.filter((c) => !!c.channel))
-const webConvs = computed(() => filteredConvs.value.filter((c) => !c.channel))
+// 已置顶对话单独归组置于最上方，按置顶时间倒序排列；其余按外部聊天与网页时间桶展示。
+const pinnedConvs = computed(() =>
+  filteredConvs.value
+    .filter((c) => !!c.pinned)
+    .sort((a, b) => (Date.parse(b.pinned_at || '') || 0) - (Date.parse(a.pinned_at || '') || 0) || b.id - a.id),
+)
+const extConvs = computed(() => filteredConvs.value.filter((c) => !!c.channel && !c.pinned))
+const webConvs = computed(() => filteredConvs.value.filter((c) => !c.channel && !c.pinned))
+const pinnedOpen = ref(true)
 const extOpen = ref(true)
+const pinningIds = ref<Set<number>>(new Set())
+
+async function togglePin(c: Conversation) {
+  if (pinningIds.value.has(c.id)) return
+  const next = new Set(pinningIds.value)
+  next.add(c.id)
+  pinningIds.value = next
+  try {
+    const updated = await api.updateConversation(c.id, { pinned: !c.pinned })
+    syncConversation(updated)
+    toast.success(updated.pinned ? '已置顶对话' : '已取消置顶')
+  } catch {
+    toast.error('置顶操作失败')
+  } finally {
+    const done = new Set(pinningIds.value)
+    done.delete(c.id)
+    pinningIds.value = done
+  }
+}
 
 // Kokonut chat-history：按 今天 / 昨天 / 近 7 天 / 更早 自动分组
 const webGroups = computed(() => {
@@ -376,22 +402,72 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="side__scroll">
+          <template v-if="pinnedConvs.length">
+            <button type="button" class="side__sec" :aria-expanded="pinnedOpen" @click="pinnedOpen = !pinnedOpen">
+              已置顶 <Icon name="chevron" :size="11" class="side__caret" :class="{ 'is-closed': !pinnedOpen }" />
+            </button>
+            <TransitionGroup v-show="pinnedOpen" tag="div" name="list" class="side__group">
+              <div
+                v-for="c in pinnedConvs"
+                :key="c.id"
+                class="side__conv-row"
+                :class="{ 'is-active': onChat && c.id === activeConvId, 'is-pinned': c.pinned }"
+              >
+                <button
+                  type="button"
+                  class="side__conv"
+                  :title="c.character ? `Cosplay · ${c.character.name}：${convTitle(c)}` : convTitle(c)"
+                  @click="openConv(c.id)"
+                >
+                  <i v-if="c.channel" class="side__tag" :class="`side__tag--${c.channel}`">{{ channelLabels[c.channel] }}</i>
+                  <Icon v-if="c.character" name="mask" :size="13" class="side__mask" />
+                  <span class="side__conv-text">{{ displayConvTitle(c) }}</span>
+                  <span v-if="typingActiveId === c.id" class="side__caret-type" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="side__pin-btn is-pinned"
+                  :disabled="pinningIds.has(c.id)"
+                  aria-label="取消置顶"
+                  title="取消置顶"
+                  @click.stop="togglePin(c)"
+                >
+                  <Icon name="pin" :size="13" />
+                </button>
+              </div>
+            </TransitionGroup>
+          </template>
           <template v-if="extConvs.length">
             <button type="button" class="side__sec" :aria-expanded="extOpen" @click="extOpen = !extOpen">
               外部聊天 <Icon name="chevron" :size="11" class="side__caret" :class="{ 'is-closed': !extOpen }" />
             </button>
             <div v-show="extOpen" class="side__group">
-              <button
+              <div
                 v-for="c in extConvs"
                 :key="c.id"
-                type="button"
-                class="side__conv"
+                class="side__conv-row"
                 :class="{ 'is-active': onChat && c.id === activeConvId }"
-                :title="convTitle(c)"
-                @click="openConv(c.id)"
               >
-                <i class="side__tag" :class="`side__tag--${c.channel}`">{{ channelLabels[c.channel!] }}</i>{{ convTitle(c) }}
-              </button>
+                <button
+                  type="button"
+                  class="side__conv"
+                  :title="convTitle(c)"
+                  @click="openConv(c.id)"
+                >
+                  <i class="side__tag" :class="`side__tag--${c.channel}`">{{ channelLabels[c.channel!] }}</i>
+                  <span class="side__conv-text">{{ convTitle(c) }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="side__pin-btn"
+                  :disabled="pinningIds.has(c.id)"
+                  aria-label="置顶对话"
+                  title="置顶对话"
+                  @click.stop="togglePin(c)"
+                >
+                  <Icon name="pin" :size="13" />
+                </button>
+              </div>
             </div>
           </template>
           <button type="button" class="side__sec" :aria-expanded="recentsOpen" @click="recentsOpen = !recentsOpen">
@@ -401,22 +477,38 @@ onBeforeUnmount(() => {
             <template v-for="grp in webGroups" :key="grp.key">
               <p class="side__bucket">{{ grp.label }}</p>
               <TransitionGroup tag="div" name="list" class="side__group">
-                <button
+                <div
                   v-for="c in grp.items"
                   :key="c.id"
-                  type="button"
-                  class="side__conv"
+                  class="side__conv-row"
                   :class="{ 'is-active': onChat && c.id === activeConvId }"
-                  :title="c.character ? `Cosplay · ${c.character.name}：${convTitle(c)}` : convTitle(c)"
-                  @click="openConv(c.id)"
                 >
-                  <Icon v-if="c.character" name="mask" :size="13" class="side__mask" />
-                  <span class="side__conv-text">{{ displayConvTitle(c) }}</span>
-                  <span v-if="typingActiveId === c.id" class="side__caret-type" aria-hidden="true" />
-                </button>
+                  <button
+                    type="button"
+                    class="side__conv"
+                    :title="c.character ? `Cosplay · ${c.character.name}：${convTitle(c)}` : convTitle(c)"
+                    @click="openConv(c.id)"
+                  >
+                    <Icon v-if="c.character" name="mask" :size="13" class="side__mask" />
+                    <span class="side__conv-text">{{ displayConvTitle(c) }}</span>
+                    <span v-if="typingActiveId === c.id" class="side__caret-type" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    class="side__pin-btn"
+                    :disabled="pinningIds.has(c.id)"
+                    aria-label="置顶对话"
+                    title="置顶对话"
+                    @click.stop="togglePin(c)"
+                  >
+                    <Icon name="pin" :size="13" />
+                  </button>
+                </div>
               </TransitionGroup>
             </template>
-            <p v-if="!webConvs.length" class="side__empty">{{ recentQuery ? '没有找到' : '还没有对话' }}</p>
+            <p v-if="recentQuery ? !filteredConvs.length : (!webConvs.length && !pinnedConvs.length)" class="side__empty">
+              {{ recentQuery ? '没有找到' : '还没有对话' }}
+            </p>
           </div>
         </div>
       </div>
@@ -582,27 +674,49 @@ onBeforeUnmount(() => {
   color: var(--color-tertiary);
 }
 .side__group { display: grid; gap: 1px; margin-bottom: 4px; }
-.side__conv {
-  position: relative; display: flex; align-items: center; width: 100%; height: 32px; padding: 0 11px; overflow: hidden; border-radius: 10px; color: var(--color-text-secondary);
-  font-size: 13px; line-height: 32px; text-align: left;
-  transition: background-color .15s var(--ease-kokonut), color .15s ease;
+.side__conv-row {
+  position: relative; display: flex; align-items: center; border-radius: 10px;
+  transition: background-color .15s var(--ease-kokonut);
 }
+.side__conv-row:hover { background: var(--md-state-hover); }
+.side__conv-row.is-active { background: rgba(0, 0, 0, .055); }
+.side__conv-row.is-active::before {
+  content: ''; position: absolute; left: 3px; top: 7px; bottom: 7px; width: 2px; border-radius: 2px;
+  background: var(--color-ink);
+}
+.side__conv {
+  position: relative; display: flex; flex: 1; min-width: 0; align-items: center; height: 32px; padding: 0 4px 0 11px;
+  overflow: hidden; border-radius: 10px; background: transparent; color: var(--color-text-secondary);
+  font-size: 13px; line-height: 32px; text-align: left;
+  transition: color .15s ease;
+}
+.side__conv-row:hover .side__conv { color: var(--color-ink); }
+.side__conv-row.is-active .side__conv { color: var(--color-ink); font-weight: 600; }
 .side__conv-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.side__pin-btn {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 4px;
+  border-radius: 7px; flex-shrink: 0; color: var(--color-muted);
+  opacity: 0; pointer-events: none;
+  transition: opacity .15s ease, background-color .15s ease, color .15s ease, transform .15s var(--ease-kokonut);
+}
+.side__conv-row:hover .side__pin-btn,
+.side__conv-row:focus-within .side__pin-btn {
+  opacity: 1; pointer-events: auto;
+}
+.side__pin-btn.is-pinned {
+  opacity: .78; pointer-events: auto; color: var(--color-accent-active);
+}
+.side__pin-btn:hover:not(:disabled) { background: rgba(0, 0, 0, .06); color: var(--color-ink); }
+.side__pin-btn.is-pinned:hover:not(:disabled) { opacity: 1; color: var(--color-accent-active); }
+.side__pin-btn:active:not(:disabled) { transform: scale(.92); }
 .side__caret-type {
   display: inline-block; width: 1.5px; height: 13px; margin-left: 2px; border-radius: 1px;
   background: var(--color-accent); flex-shrink: 0;
   animation: side-caret-blink 650ms steps(2) infinite;
 }
 @keyframes side-caret-blink { 50% { opacity: 0; } }
-.side__conv:hover { background: var(--md-state-hover); color: var(--color-ink); }
-.side__conv.is-active {
-  background: rgba(0, 0, 0, .055); color: var(--color-ink); font-weight: 600;
-  box-shadow: none;
-}
-.side__conv.is-active::before {
-  content: ''; position: absolute; left: 3px; top: 7px; bottom: 7px; width: 2px; border-radius: 2px;
-  background: var(--color-ink);
-}
+.side.is-drawer .side__pin-btn { opacity: .65; pointer-events: auto; width: 28px; height: 28px; }
+.side.is-drawer .side__pin-btn.is-pinned { opacity: .95; }
 .side__tag {
   display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 9999px;
   background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 10.5px; font-style: normal; line-height: 16px; vertical-align: 1px;

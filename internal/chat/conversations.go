@@ -11,11 +11,13 @@ import (
 
 // ConversationPatch 是新建或修改对话的参数，字段为空表示不修改（新建时使用默认值）。
 type ConversationPatch struct {
+	// Thinking 是思考等级；Pinned 为 true 时置顶对话，false 时取消置顶。
 	Title *string
 	// SetModel 为 true 时修改模型；ModelID 为空表示改回默认模型。
 	SetModel bool
 	ModelID  *uint64
 	Thinking *string
+	Pinned   *bool
 	// Channel 是对话来自哪个聊天软件，只在创建时使用。
 	Channel string
 	// Temporary 新建临时对话（只在创建时使用）；UseContext 是临时对话里是否参考记忆和心情。
@@ -43,6 +45,13 @@ func (s *Service) patchFields(ctx context.Context, u *store.User, p Conversation
 	}
 	if p.UseContext != nil {
 		fields["use_context"] = *p.UseContext
+	}
+	if p.Pinned != nil {
+		if *p.Pinned {
+			fields["pinned_at"] = s.now()
+		} else {
+			fields["pinned_at"] = nil
+		}
 	}
 	if p.SetModel {
 		if p.ModelID != nil {
@@ -72,7 +81,13 @@ func (s *Service) CreateConversation(ctx context.Context, u *store.User, p Conve
 	if err != nil {
 		return nil, err
 	}
+	if p.Temporary && p.Pinned != nil && *p.Pinned {
+		return nil, ErrTempPin
+	}
 	c := &store.Conversation{UserID: u.ID, Thinking: store.ThinkingOff, Channel: p.Channel, Temporary: p.Temporary}
+	if t, ok := fields["pinned_at"].(time.Time); ok {
+		c.PinnedAt = &t
+	}
 	if p.Temporary && p.UseContext != nil {
 		c.UseContext = *p.UseContext
 	}
@@ -127,6 +142,15 @@ func (s *Service) setCharacter(ctx context.Context, u *store.User, c *store.Conv
 
 // UpdateConversation 修改对话的标题、模型或思考等级。
 func (s *Service) UpdateConversation(ctx context.Context, u *store.User, id uint64, p ConversationPatch) (*store.Conversation, error) {
+	if p.Pinned != nil && *p.Pinned {
+		cur, err := s.store.Conversations().Get(ctx, u.ID, id)
+		if err != nil {
+			return nil, err
+		}
+		if cur.Temporary {
+			return nil, ErrTempPin
+		}
+	}
 	fields, err := s.patchFields(ctx, u, p)
 	if err != nil {
 		return nil, err

@@ -219,14 +219,16 @@ func (r conversationRepo) Get(ctx context.Context, userID, id uint64) (*store.Co
 
 func (r conversationRepo) List(ctx context.Context, userID uint64) ([]store.Conversation, error) {
 	var out []store.Conversation
-	err := r.db.WithContext(ctx).Where("user_id = ? AND temporary = ?", userID, false).Order("updated_at DESC, id DESC").Find(&out).Error
+	err := r.db.WithContext(ctx).Where("user_id = ? AND temporary = ?", userID, false).
+		Order("CASE WHEN pinned_at IS NULL THEN 1 ELSE 0 END, pinned_at DESC, updated_at DESC, id DESC").
+		Find(&out).Error
 	return out, mapErr(err)
 }
 
 func (r conversationRepo) StaleEmpty(ctx context.Context, before time.Time) ([]store.Conversation, error) {
 	var out []store.Conversation
 	err := r.db.WithContext(ctx).
-		Where("temporary = ? AND channel = ? AND updated_at < ? AND last_message_at IS NULL", false, "", before).
+		Where("temporary = ? AND channel = ? AND pinned_at IS NULL AND updated_at < ? AND last_message_at IS NULL", false, "", before).
 		Where("NOT EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id)").
 		Limit(500).Find(&out).Error
 	return out, mapErr(err)
@@ -240,7 +242,16 @@ func (r conversationRepo) StaleTemporary(ctx context.Context, before time.Time) 
 }
 
 func (r conversationRepo) Update(ctx context.Context, userID, id uint64, fields map[string]any) error {
-	res := r.db.WithContext(ctx).Model(&store.Conversation{}).Where("id = ? AND user_id = ?", id, userID).Updates(fields)
+	q := r.db.WithContext(ctx).Model(&store.Conversation{}).Where("id = ? AND user_id = ?", id, userID)
+	var res *gorm.DB
+	if len(fields) == 1 {
+		if _, onlyPin := fields["pinned_at"]; onlyPin {
+			res = q.UpdateColumns(fields)
+		}
+	}
+	if res == nil {
+		res = q.Updates(fields)
+	}
 	if res.Error != nil {
 		return mapErr(res.Error)
 	}

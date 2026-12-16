@@ -1190,3 +1190,79 @@ func TestCleanupEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestConversationPinning(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, config.QuotaConfig{})
+	base := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	curNow := base
+	e.svc.now = func() time.Time { return curNow }
+
+	titleA, titleB, titleC := "日常记账", "周末计划", "实验数据"
+	cA, err := e.svc.CreateConversation(ctx, e.user, ConversationPatch{Title: &titleA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cB, _ := e.svc.CreateConversation(ctx, e.user, ConversationPatch{Title: &titleB})
+	cC, _ := e.svc.CreateConversation(ctx, e.user, ConversationPatch{Title: &titleC})
+	if err := e.db.Conversations().Update(ctx, e.user.ID, cA.ID, map[string]any{"updated_at": base.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Conversations().Update(ctx, e.user.ID, cB.ID, map[string]any{"updated_at": base.Add(2 * time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Conversations().Update(ctx, e.user.ID, cC.ID, map[string]any{"updated_at": base.Add(3 * time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	cABefore, _ := e.db.Conversations().Get(ctx, e.user.ID, cA.ID)
+
+	// 置顶较早的 cA 后应排在最前面，且不应篡改 UpdatedAt。
+	pinTrue := true
+	curNow = base.Add(10 * time.Minute)
+	pinnedA, err := e.svc.UpdateConversation(ctx, e.user, cA.ID, ConversationPatch{Pinned: &pinTrue})
+	if err != nil || pinnedA.PinnedAt == nil {
+		t.Fatalf("置顶 cA 失败: conv=%+v err=%v", pinnedA, err)
+	}
+	if !pinnedA.UpdatedAt.Equal(cABefore.UpdatedAt) {
+		t.Fatalf("置顶不应改变 UpdatedAt: before=%v after=%v", cABefore.UpdatedAt, pinnedA.UpdatedAt)
+	}
+
+	// 再置顶 cB 后，最新置顶的 cB 排在 cA 前面，未置顶的 cC 在最后。
+	curNow = base.Add(11 * time.Minute)
+	if _, err := e.svc.UpdateConversation(ctx, e.user, cB.ID, ConversationPatch{Pinned: &pinTrue}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := e.svc.ListConversations(ctx, e.user)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("list=%+v err=%v", list, err)
+	}
+	if list[0].ID != cB.ID || list[1].ID != cA.ID || list[2].ID != cC.ID {
+		t.Fatalf("期望顺序 [B, A, C]，实际 [%d, %d, %d]", list[0].ID, list[1].ID, list[2].ID)
+	}
+
+	// 临时对话禁止置顶。
+	tempConv, err := e.svc.CreateConversation(ctx, e.user, ConversationPatch{Temporary: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.UpdateConversation(ctx, e.user, tempConv.ID, ConversationPatch{Pinned: &pinTrue}); !errors.Is(err, ErrTempPin) {
+		t.Fatalf("临时对话应拒绝置顶，实际 err=%v", err)
+	}
+
+	// 已置顶的空对话在超过 EmptyIdle 后也不应被自动清理。
+	curNow = base.Add(EmptyIdle + 24*time.Hour)
+	if n := e.svc.CleanupEmpty(ctx); n != 1 { // 仅 cC 未置顶且为空，会被清理
+		t.Fatalf("期望只清理 1 个未置顶空对话 cC，实际清理 %d 个", n)
+	}
+
+	// 取消置顶 cA 后 PinnedAt 清空，UpdatedAt 仍保持原本顺序。
+	pinFalse := false
+	unpinnedA, err := e.svc.UpdateConversation(ctx, e.user, cA.ID, ConversationPatch{Pinned: &pinFalse})
+	if err != nil || unpinnedA.PinnedAt != nil {
+		t.Fatalf("取消置顶失败: %+v err=%v", unpinnedA, err)
+	}
+	listAfter, _ := e.svc.ListConversations(ctx, e.user)
+	if len(listAfter) != 2 || listAfter[0].ID != cB.ID || listAfter[1].ID != cA.ID {
+		t.Fatalf("取消置顶后排序异常: %+v", listAfter)
+	}
+}

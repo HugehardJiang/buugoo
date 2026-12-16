@@ -35,6 +35,18 @@ export const recentConvs = ref<Conversation[]>([])
 // activeConvId 是聊天页正在看的对话；openConvHandler 是聊天页提供的「打开对话」（在聊天页时直接切换，不用跳转）。
 export const activeConvId = ref(0)
 export const openConvHandler = { fn: null as ((id: number) => void) | null }
+// syncConvHandler 在聊天页打开时同步对侧栏执行的对话变更（例如置顶、取消置顶）。
+export const syncConvHandler = { fn: null as ((c: Conversation) => void) | null }
+
+export function syncConversation(updated: Conversation) {
+  const i = recentConvs.value.findIndex((x) => x.id === updated.id)
+  if (i >= 0) {
+    const next = [...recentConvs.value]
+    next[i] = updated
+    recentConvs.value = next
+  }
+  syncConvHandler.fn?.(updated)
+}
 
 // navOpen 是手机上的导航抽屉是否打开。
 export const navOpen = ref(false)

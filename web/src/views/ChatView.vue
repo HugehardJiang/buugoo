@@ -46,7 +46,7 @@ import { renderMarkdown } from '../markdown'
 import { memoriesUnlocked } from '../memoryLock'
 import Collapse from '../components/Collapse.vue'
 import { session } from '../session'
-import { activeConvId, openConvHandler, recentConvs, recentQuery } from '../sidebarState'
+import { activeConvId, openConvHandler, recentConvs, recentQuery, syncConvHandler } from '../sidebarState'
 import { toast } from '../toast'
 import { copyDiagnostics } from '../diag'
 
@@ -682,7 +682,7 @@ function onUnload() {
   if (tempConv.value) api.discardConversation(tempConv.value.id)
 }
 
-async function patchCurrent(patch: { title?: string; model_id?: number | null; thinking?: Thinking; use_context?: boolean }) {
+async function patchCurrent(patch: { title?: string; model_id?: number | null; thinking?: Thinking; use_context?: boolean; pinned?: boolean }) {
   if (!current.value) return
   // 草稿还没保存：先记在网页上，发第一条消息时一起带上。
   if (isDraft.value) {
@@ -693,6 +693,18 @@ async function patchCurrent(patch: { title?: string; model_id?: number | null; t
     replaceConv(await api.updateConversation(current.value.id, patch))
   } catch (e) {
     toast(errText(e, '修改失败'))
+  }
+}
+
+async function togglePinCurrent() {
+  if (!current.value || isTemp.value || isDraft.value) return
+  const nextPinned = !current.value.pinned
+  try {
+    const updated = await api.updateConversation(current.value.id, { pinned: nextPinned })
+    replaceConv(updated)
+    toast(updated.pinned ? '已置顶对话' : '已取消置顶')
+  } catch (e) {
+    toast(errText(e, '置顶操作失败'))
   }
 }
 
@@ -1334,7 +1346,7 @@ async function refreshConvs() {
     const next = [...local, ...r.conversations]
     const changed = next.length !== convs.value.length || next.some((c, i) => {
       const o = convs.value[i]
-      return !o || o.id !== c.id || o.title !== c.title || o.last_message_at !== c.last_message_at
+      return !o || o.id !== c.id || o.title !== c.title || o.last_message_at !== c.last_message_at || !!o.pinned !== !!c.pinned || o.pinned_at !== c.pinned_at
     })
     if (changed) convs.value = next
   } catch {
@@ -1374,6 +1386,7 @@ function onVisible() {
 }
 onMounted(() => {
   openConvHandler.fn = (id) => openConversation(id)
+  syncConvHandler.fn = (c) => replaceConv(c)
   loadInitial()
   pollTimer = setInterval(checkNew, 20000)
   document.addEventListener('visibilitychange', onVisible)
@@ -1387,6 +1400,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', checkNew)
   window.removeEventListener('pagehide', onUnload)
   openConvHandler.fn = null
+  syncConvHandler.fn = null
   activeConvId.value = 0
   // 去了别的页面：临时对话也就结束了。
   discardTemp()
@@ -1478,6 +1492,17 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="glass-group__item glass-group__item--icon"
+                  :class="{ 'is-on': !!current?.pinned }"
+                  :aria-label="current?.pinned ? '取消置顶' : '置顶对话'"
+                  :title="current?.pinned ? '取消置顶' : '置顶对话'"
+                  @click="togglePinCurrent"
+                >
+                  <Icon name="pin" :size="15" />
+                </button>
+                <span class="glass-group__sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  class="glass-group__item glass-group__item--icon"
                   aria-label="重命名对话"
                   title="重命名"
                   @click="startRename"
@@ -1496,7 +1521,7 @@ onBeforeUnmount(() => {
                   <Icon name="trash" :size="15" />
                 </button>
               </div>
-              <!-- 手机上重命名和删除收进「⋯」，给标题留地方 -->
+              <!-- 手机上置顶、重命名和删除收进「⋯」，给标题留地方 -->
               <div class="more-menu narrow-only">
                 <div class="glass-group">
                   <button
@@ -1511,6 +1536,7 @@ onBeforeUnmount(() => {
                 </div>
                 <Transition name="pop">
                   <div v-if="moreOpen" class="more-menu__panel" role="menu" @click="moreOpen = false">
+                    <button type="button" role="menuitem" @click="togglePinCurrent"><Icon name="pin" :size="16" />{{ current?.pinned ? '取消置顶' : '置顶对话' }}</button>
                     <button type="button" role="menuitem" @click="startRename"><Icon name="edit" :size="16" />重命名</button>
                     <button type="button" role="menuitem" class="is-danger" :disabled="sending" @click="deleting = true"><Icon name="trash" :size="16" />删除对话</button>
                   </div>

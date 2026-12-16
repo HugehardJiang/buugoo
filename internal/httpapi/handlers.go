@@ -110,6 +110,8 @@ type conversationDTO struct {
 	Thinking      string     `json:"thinking"`
 	CreatedAt     time.Time  `json:"created_at"`
 	LastMessageAt *time.Time `json:"last_message_at"`
+	Pinned        bool       `json:"pinned,omitempty"`
+	PinnedAt      *time.Time `json:"pinned_at,omitempty"`
 	// Channel 是对话来自哪个聊天软件（weixin、qq、telegram），网页上的对话为空。
 	Channel string `json:"channel,omitempty"`
 	// Temporary 表示临时对话；UseContext 是临时对话里是否参考记忆和心情。
@@ -127,7 +129,8 @@ type conversationCharacter struct {
 
 func toConversation(c *store.Conversation) conversationDTO {
 	d := conversationDTO{ID: c.ID, Title: c.Title, ModelID: c.ModelID, Thinking: c.Thinking,
-		CreatedAt: c.CreatedAt, LastMessageAt: c.LastMessageAt, Channel: c.Channel, Temporary: c.Temporary, UseContext: c.UseContext}
+		CreatedAt: c.CreatedAt, LastMessageAt: c.LastMessageAt, Pinned: c.PinnedAt != nil, PinnedAt: c.PinnedAt,
+		Channel: c.Channel, Temporary: c.Temporary, UseContext: c.UseContext}
 	if c.Cosplay() {
 		d.Character = &conversationCharacter{ID: *c.CharacterID, Name: c.CharacterName, Memory: c.CharacterMemory}
 	}
@@ -328,6 +331,13 @@ func conversationPatch(c echo.Context) (chat.ConversationPatch, error) {
 			return p, badRequest("use_context 无效")
 		}
 		p.UseContext = &b
+	}
+	if v, ok := raw["pinned"]; ok {
+		var b bool
+		if err := json.Unmarshal(v, &b); err != nil {
+			return p, badRequest("pinned 无效")
+		}
+		p.Pinned = &b
 	}
 	if v, ok := raw["character_id"]; ok && string(v) != "null" {
 		var id uint64

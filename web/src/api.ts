@@ -161,6 +161,9 @@ export interface Conversation {
   last_message_at: string | null
   // 来自哪个聊天软件，网页上的对话没有
   channel?: 'weixin' | 'qq' | 'telegram'
+  /** 对话是否已在侧栏置顶，按置顶时间倒序排在最前面 */
+  pinned?: boolean
+  pinned_at?: string | null
   /** 临时对话：不在列表里、不写记忆和情绪，结束后删除 */
   temporary?: boolean
   /** 临时对话里是否参考记忆和心情 */
@@ -1325,7 +1328,7 @@ export const api = {
       character_memory?: CharacterMemory
     } = {},
   ) => request<Conversation>('POST', '/conversations', input),
-  updateConversation: (id: number, patch: { title?: string; model_id?: number | null; thinking?: Thinking; use_context?: boolean }) =>
+  updateConversation: (id: number, patch: { title?: string; model_id?: number | null; thinking?: Thinking; use_context?: boolean; pinned?: boolean }) =>
     request<Conversation>('PATCH', `/conversations/${id}`, patch),
   characters: () => request<{ characters: CharacterCard[]; max_runes: number }>('GET', '/characters'),
   character: (id: number) => request<CharacterDetail>('GET', `/characters/${id}`),

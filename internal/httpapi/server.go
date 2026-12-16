@@ -626,7 +626,8 @@ func toAPIError(err error) *apiError {
 	case errors.Is(err, memory.ErrReembedRunning):
 		return &apiError{Status: http.StatusConflict, Code: "busy", Message: err.Error()}
 	case errors.Is(err, chat.ErrInvalidThinking), errors.Is(err, chat.ErrModelNotFound), errors.Is(err, chat.ErrTitleTooLong),
-		errors.Is(err, chat.ErrCharacterNotFound), errors.Is(err, chat.ErrCharacterMemory), errors.Is(err, chat.ErrCharacterCombo):
+		errors.Is(err, chat.ErrCharacterNotFound), errors.Is(err, chat.ErrCharacterMemory), errors.Is(err, chat.ErrCharacterCombo),
+		errors.Is(err, chat.ErrTempPin):
 		return &apiError{Status: http.StatusBadRequest, Code: "invalid_input", Message: err.Error()}
 	case errors.Is(err, chat.ErrEmptyMessage), errors.Is(err, chat.ErrMessageTooLong):
 		return &apiError{Status: http.StatusBadRequest, Code: "invalid_message", Message: err.Error()}
