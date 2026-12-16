@@ -21,6 +21,7 @@ import {
   type CharacterCard,
   type CharacterMemory,
   type ToolEvent,
+  type LedgerEntry,
   type LedgerReceipt,
 } from '../api'
 import Icon from '../Icon.vue'
@@ -33,7 +34,7 @@ import AiSuggestions, { type SuggestionChip } from '../components/AiSuggestions.
 import EffortGlyph from '../components/EffortGlyph.vue'
 import ToolSteps from '../components/ToolSteps.vue'
 import TaskCard from '../components/TaskCard.vue'
-import LedgerReceiptCard from '../components/LedgerReceiptCard.vue'
+import LedgerReceiptCard, { type LedgerLiveCard, type LedgerLiveStep } from '../components/LedgerReceiptCard.vue'
 import ThinkingSlider from '../components/ThinkingSlider.vue'
 import ModelIcon from '../components/ModelIcon.vue'
 import CosplayPicker from '../components/CosplayPicker.vue'
@@ -263,19 +264,191 @@ function taskIds(tools?: ToolEvent[]): number[] {
   return out
 }
 
-// ledgerReceipts 从记账工具记录的 detail 里提取结构化入账回执卡片。
-function ledgerReceipts(tools?: ToolEvent[]): LedgerReceipt[] {
-  const out: LedgerReceipt[] = []
-  for (const t of tools ?? []) {
-    if ((t.name !== 'ledger_record' && t.name !== 'ledger_split_summary') || t.status !== 'done' || !t.detail) continue
-    try {
-      const parsed = JSON.parse(t.detail) as { ledger_receipt?: LedgerReceipt }
-      if (parsed?.ledger_receipt?.entries?.length) out.push(parsed.ledger_receipt)
-    } catch {
-      /* 不是记账回执 */
+// ledgerCards 将同一条回复里相关的记账/拆分调用聚合成单张实时卡片，避免多次细分调用逐条弹出多张重复回执。
+function parseReceiptDetail(t: ToolEvent): LedgerReceipt | null {
+  if (t.status !== 'done' || !t.detail) return null
+  try {
+    const parsed = JSON.parse(t.detail) as { ledger_receipt?: LedgerReceipt }
+    if (parsed?.ledger_receipt?.entries?.length) return parsed.ledger_receipt
+  } catch {
+    /* 不是记账回执 */
+  }
+  return null
+}
+
+function parseGroupIdHint(t: ToolEvent, receipt: LedgerReceipt | null): number | undefined {
+  if (receipt?.group_id && receipt.group_id > 0) return receipt.group_id
+  const m = t.input?.match(/#G(\d+)/)
+  if (m) {
+    const id = Number(m[1])
+    if (id > 0) return id
+  }
+  return undefined
+}
+
+function ledgerCards(tools?: ToolEvent[]): LedgerLiveCard[] {
+  const relevant = (tools ?? []).filter((t) => t.name === 'ledger_record' || t.name === 'ledger_split_summary')
+  if (!relevant.length) return []
+
+  interface Bucket {
+    id: string
+    groupId?: number
+    hasCreate: boolean
+    hasSplit: boolean
+    steps: LedgerLiveStep[]
+    latestGroupReceipt: LedgerReceipt | null
+    standaloneMap: Map<number, LedgerEntry>
+    standaloneAddedCents: number
+    groupExtraMap: Map<number, LedgerEntry>
+    groupExtraAddedCents: number
+    standaloneStart?: string
+    standaloneEnd?: string
+  }
+
+  const order: string[] = []
+  const buckets = new Map<string, Bucket>()
+  const ensure = (id: string, gid?: number): Bucket => {
+    let b = buckets.get(id)
+    if (!b) {
+      b = {
+        id,
+        groupId: gid,
+        hasCreate: false,
+        hasSplit: false,
+        steps: [],
+        latestGroupReceipt: null,
+        standaloneMap: new Map(),
+        standaloneAddedCents: 0,
+        groupExtraMap: new Map(),
+        groupExtraAddedCents: 0,
+      }
+      buckets.set(id, b)
+      order.push(id)
+    } else if (gid && !b.groupId) {
+      b.groupId = gid
+    }
+    return b
+  }
+
+  // 第一遍扫描已完成或带 #G 编号的工具，锁定已有汇总批次槽位。
+  const parsedList = relevant.map((t) => {
+    const rc = parseReceiptDetail(t)
+    const gid = parseGroupIdHint(t, rc)
+    return { t, rc, gid }
+  })
+
+  let lastGroupBucketId: string | null = null
+  for (const { t, rc, gid } of parsedList) {
+    let bucketId: string
+    if (gid) {
+      bucketId = `group:${gid}`
+      lastGroupBucketId = bucketId
+    } else if (t.name === 'ledger_split_summary') {
+      // 运行中的细分工具还未携带 #G 编号时，优先并入最近的汇总批次卡片，避免临时多出第二张卡片。
+      bucketId = lastGroupBucketId ?? (order[0] || 'pending')
+    } else if (rc && !rc.group_id) {
+      bucketId = 'standalone'
+    } else {
+      bucketId = order.length === 0 ? 'pending' : 'standalone'
+    }
+
+    // 若首个工具曾以 pending 占位，而在同一条消息中确定了批次或单笔归属，直接原地复用该槽位。
+    if (bucketId !== 'pending' && buckets.has('pending') && !buckets.has(bucketId)) {
+      const pending = buckets.get('pending')!
+      buckets.delete('pending')
+      pending.id = bucketId
+      if (gid) pending.groupId = gid
+      buckets.set(bucketId, pending)
+      const pIdx = order.indexOf('pending')
+      if (pIdx >= 0) order[pIdx] = bucketId
+    }
+
+    const b = ensure(bucketId, gid)
+    if (t.name === 'ledger_record') b.hasCreate = true
+    if (t.name === 'ledger_split_summary') b.hasSplit = true
+    b.steps.push({
+      id: t.id,
+      name: t.name as 'ledger_record' | 'ledger_split_summary',
+      label: t.label,
+      status: t.status,
+      input: t.input,
+      summary: t.summary,
+    })
+
+    if (!rc) continue
+    if (gid) {
+      b.latestGroupReceipt = rc
+      if (t.name === 'ledger_record') {
+        for (const e of rc.entries) {
+          if (!e.group_id && !b.groupExtraMap.has(e.id)) {
+            b.groupExtraMap.set(e.id, e)
+            b.groupExtraAddedCents += e.direction === 'refund' ? -e.amount_cents : e.amount_cents
+          }
+        }
+      }
+    } else {
+      for (const e of rc.entries) {
+        if (!b.standaloneMap.has(e.id)) {
+          b.standaloneMap.set(e.id, e)
+          b.standaloneAddedCents += e.direction === 'refund' ? -e.amount_cents : e.amount_cents
+        }
+      }
+      if (!b.standaloneStart || rc.start_date < b.standaloneStart) b.standaloneStart = rc.start_date
+      if (!b.standaloneEnd || rc.end_date > b.standaloneEnd) b.standaloneEnd = rc.end_date
     }
   }
-  return out
+
+  return order.map((id, idx) => {
+    const b = buckets.get(id)!
+    const running = b.steps.some((s) => s.status === 'running')
+    const errorCount = b.steps.filter((s) => s.status === 'error').length
+    const active = b.steps.find((s) => s.status === 'running') ?? b.steps[b.steps.length - 1]
+    const currentStepLabel = active?.input?.replace(/^#G\d+\s*/, '').trim() || active?.label || ''
+
+    let receipt: LedgerReceipt | null = null
+    if (b.latestGroupReceipt) {
+      const base = b.latestGroupReceipt
+      const mergedEntries = [...base.entries]
+      const seen = new Set(mergedEntries.map((e) => e.id))
+      for (const ex of b.groupExtraMap.values()) {
+        if (!seen.has(ex.id)) {
+          mergedEntries.push(ex)
+          seen.add(ex.id)
+        }
+      }
+      receipt = {
+        ...base,
+        effective_total_cents: (base.effective_total_cents || base.reported_total_cents) + b.groupExtraAddedCents,
+        entries: mergedEntries,
+      }
+    } else if (b.standaloneMap.size > 0) {
+      const entries = [...b.standaloneMap.values()]
+      receipt = {
+        title: entries.length === 1 ? entries[0].title : `已记 ${entries.length} 笔收支`,
+        direction: entries[0].direction,
+        start_date: b.standaloneStart || entries[0].start_date,
+        end_date: b.standaloneEnd || entries[0].end_date,
+        reported_total_cents: 0,
+        existing_deducted_cents: 0,
+        remainder_cents: 0,
+        total_added_cents: b.standaloneAddedCents,
+        effective_total_cents: b.standaloneAddedCents,
+        entries,
+      }
+    }
+
+    return {
+      key: `ledger-${idx}`,
+      groupId: b.groupId,
+      hasCreate: b.hasCreate,
+      hasSplit: b.hasSplit,
+      running,
+      errorCount,
+      currentStepLabel,
+      receipt,
+      steps: b.steps,
+    }
+  })
 }
 
 function uid(it: Item) {
@@ -1407,7 +1580,7 @@ onBeforeUnmount(() => {
               />
               <ToolSteps v-if="row.item.tools?.length" :steps="row.item.tools" />
               <TaskCard v-for="tid in taskIds(row.item.tools)" :key="tid" :task-id="tid" @finished="refreshMessages" />
-              <LedgerReceiptCard v-for="(rc, ri) in ledgerReceipts(row.item.tools)" :key="`${rc.group_id ?? 0}-${ri}`" :receipt="rc" />
+              <LedgerReceiptCard v-for="lc in ledgerCards(row.item.tools)" :key="lc.key" :card="lc" />
               <AttachmentList v-if="row.item.attachments?.length" :items="row.item.attachments" align="end" />
               <div v-if="row.item.role === 'assistant'" class="bubbles">
                 <div

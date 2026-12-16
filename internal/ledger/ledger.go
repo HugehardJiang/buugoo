@@ -722,28 +722,55 @@ func (s *Service) CreateBatch(ctx context.Context, userID uint64, in BatchInput,
 
 // SplitGroupRemainder 从已有汇总批次的「其余未细分」余项中继续拆出一笔明细，总金额保持不变。
 func (s *Service) SplitGroupRemainder(ctx context.Context, userID, groupID uint64, item ItemInput) (*BatchResult, error) {
-	if item.AmountCents <= 0 {
-		return nil, &UserError{"拆分金额必须大于 0"}
+	return s.SplitGroupRemainderBatch(ctx, userID, groupID, []ItemInput{item})
+}
+
+// SplitGroupRemainderBatch 一次性从已有汇总批次的「其余未细分」余项中拆出一或多笔明细，总金额保持不变。
+func (s *Service) SplitGroupRemainderBatch(ctx context.Context, userID, groupID uint64, items []ItemInput) (*BatchResult, error) {
+	if len(items) == 0 {
+		return nil, &UserError{"请至少填写一条要拆分的明细"}
 	}
-	cat, err := cleanBounded(item.Category, "分类", MaxCategoryRunes, "其他")
-	if err != nil {
-		return nil, err
+	type cleanedSplitItem struct {
+		in    ItemInput
+		cat   string
+		title string
+		note  string
+		acct  string
 	}
-	title, err := cleanBounded(item.Title, "项目名称", MaxTitleRunes, cat)
-	if err != nil {
-		return nil, err
-	}
-	note, err := cleanBounded(item.Note, "备注", MaxNoteRunes, "")
-	if err != nil {
-		return nil, err
-	}
-	acct, err := cleanBounded(item.Account, "账户", MaxAccountRunes, "")
-	if err != nil {
-		return nil, err
+	prepared := make([]cleanedSplitItem, 0, len(items))
+	var totalSplitCents int64
+	for _, it := range items {
+		if it.AmountCents <= 0 {
+			return nil, &UserError{"拆分金额必须大于 0"}
+		}
+		cat, err := cleanBounded(it.Category, "分类", MaxCategoryRunes, "其他")
+		if err != nil {
+			return nil, err
+		}
+		title, err := cleanBounded(it.Title, "项目名称", MaxTitleRunes, cat)
+		if err != nil {
+			return nil, err
+		}
+		note, err := cleanBounded(it.Note, "备注", MaxNoteRunes, "")
+		if err != nil {
+			return nil, err
+		}
+		acct, err := cleanBounded(it.Account, "账户", MaxAccountRunes, "")
+		if err != nil {
+			return nil, err
+		}
+		totalSplitCents += it.AmountCents
+		prepared = append(prepared, cleanedSplitItem{
+			in:    it,
+			cat:   cat,
+			title: title,
+			note:  note,
+			acct:  acct,
+		})
 	}
 
 	var out BatchResult
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var g store.LedgerGroup
 		if err := tx.Where("id = ? AND user_id = ?", groupID, userID).First(&g).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -759,48 +786,50 @@ func (s *Service) SplitGroupRemainder(ctx context.Context, userID, groupID uint6
 			}
 			return err
 		}
-		if item.AmountCents > rem.AmountCents {
-			return &UserError{fmt.Sprintf("拆分金额 %s 超过了当前剩余未细分额度 %s", formatYuan(item.AmountCents), formatYuan(rem.AmountCents))}
+		if totalSplitCents > rem.AmountCents {
+			return &UserError{fmt.Sprintf("本次拆分总额 %s 超过了当前剩余未细分额度 %s", formatYuan(totalSplitCents), formatYuan(rem.AmountCents))}
 		}
 
-		es, ee := rem.StartDate, rem.EndDate
-		if strings.TrimSpace(item.StartDate) != "" || strings.TrimSpace(item.EndDate) != "" {
-			var derr error
-			es, ee, _, _, derr = resolveDates(item.StartDate, item.EndDate, rem.StartDate, rem.EndDate)
-			if derr != nil {
-				return derr
+		for _, item := range prepared {
+			es, ee := rem.StartDate, rem.EndDate
+			if strings.TrimSpace(item.in.StartDate) != "" || strings.TrimSpace(item.in.EndDate) != "" {
+				var derr error
+				es, ee, _, _, derr = resolveDates(item.in.StartDate, item.in.EndDate, rem.StartDate, rem.EndDate)
+				if derr != nil {
+					return derr
+				}
+			}
+			src := rem.Source
+			if strings.TrimSpace(item.in.Source) != "" {
+				src = normalizeSource(item.in.Source)
+			}
+			acct := item.acct
+			if acct == "" {
+				acct = rem.Account
+			}
+			newEntry := store.LedgerEntry{
+				UserID:           userID,
+				GroupID:          &g.ID,
+				Direction:        g.Direction,
+				RecordKind:       store.LedgerKindItem,
+				AmountCents:      item.in.AmountCents,
+				Category:         item.cat,
+				Title:            item.title,
+				Note:             item.note,
+				Account:          acct,
+				StartDate:        es,
+				EndDate:          ee,
+				IsLarge:          item.in.IsLarge,
+				ExcludeFromStats: item.in.ExcludeFromStats,
+				Source:           src,
+				ConversationID:   g.ConversationID,
+			}
+			if err := tx.Create(&newEntry).Error; err != nil {
+				return err
 			}
 		}
-		src := rem.Source
-		if strings.TrimSpace(item.Source) != "" {
-			src = normalizeSource(item.Source)
-		}
-		if acct == "" {
-			acct = rem.Account
-		}
 
-		newEntry := store.LedgerEntry{
-			UserID:           userID,
-			GroupID:          &g.ID,
-			Direction:        g.Direction,
-			RecordKind:       store.LedgerKindItem,
-			AmountCents:      item.AmountCents,
-			Category:         cat,
-			Title:            title,
-			Note:             note,
-			Account:          acct,
-			StartDate:        es,
-			EndDate:          ee,
-			IsLarge:          item.IsLarge,
-			ExcludeFromStats: item.ExcludeFromStats,
-			Source:           src,
-			ConversationID:   g.ConversationID,
-		}
-		if err := tx.Create(&newEntry).Error; err != nil {
-			return err
-		}
-
-		newRem := rem.AmountCents - item.AmountCents
+		newRem := rem.AmountCents - totalSplitCents
 		if newRem == 0 {
 			if err := tx.Where("id = ? AND user_id = ?", rem.ID, userID).Delete(&store.LedgerEntry{}).Error; err != nil {
 				return err

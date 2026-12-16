@@ -18,7 +18,7 @@ const ledgerHint = "记账工具：对方在聊天里说自己花了多少钱、
 	"必须准确区分几种说话方式：1) 单笔直接传 extra_items；2) 报总账再列「其中几项」（例如「这三天一共花了 420，其中看电影 98、吃饭 185」），必须把 420 传到 reported_total，把 98 和 185 放到 breakdown_items，服务端会自动算出「其余未细分 137」避免重复计入；" +
 	"3) 「额外 / 另外」花销（例如「日常 65，另外话费 200」）放到 extra_items 独立累加；" +
 	"4) 对方先零散记了几笔、晚上报「今天一共花了 180，晚饭 72」，把 reconcile_existing 设为 true，服务端会自动扣除今天已记的金额再算余项；" +
-	"5) 若对方补充「刚才那 420 里还有 40 块打车」，用 ledger_split_summary 从已有批次余项里拆出，不要新建一笔导致总额变大；" +
+	"5) 若对方补充「刚才那 420 里还有 40 块打车」或一次补充多笔明细（如「其中有手表 560、烤肉 109、火锅 99」），只调用一次 ledger_split_summary 并把所有项目放进 items 数组（不要拆成多次工具调用），不要新建一笔导致总额变大；" +
 	"6) AA 返还或退款用 direction: \"refund\"；转账/还信用卡不计入收支用 exclude_from_stats: true。所有金额计算与查账一律用工具，不要自己心算。" +
 	"删除前先用 ledger_delete 生成确认码并询问对方，下一轮回复拿到确认后再带上 confirm_code 删除。"
 
@@ -98,12 +98,17 @@ func Tools(s *Service, userID uint64, convID *uint64, turn string, now func() ti
 		var b strings.Builder
 		b.WriteString(fmt.Sprintf("已记账（%s ~ %s）：", out.Receipt.StartDate, out.Receipt.EndDate))
 		if out.Receipt.GroupID > 0 {
-			b.WriteString(fmt.Sprintf("批次 #G%d，本次新增 %s", out.Receipt.GroupID, formatYuan(out.Receipt.TotalAddedCents)))
-			if out.Receipt.ExistingDeductedCents > 0 {
-				b.WriteString(fmt.Sprintf("（原报总额 %s - 同期已记 %s）", formatYuan(out.Receipt.ReportedTotalCents), formatYuan(out.Receipt.ExistingDeductedCents)))
-			}
-			if out.Receipt.RemainderCents > 0 {
-				b.WriteString(fmt.Sprintf("，自动算出其余未细分 %s", formatYuan(out.Receipt.RemainderCents)))
+			if out.Receipt.TotalAddedCents == 0 && out.Receipt.EffectiveTotalCents > 0 {
+				b.WriteString(fmt.Sprintf("批次 #G%d，总额 %s 保持不变，剩余未细分 %s",
+					out.Receipt.GroupID, formatYuan(out.Receipt.EffectiveTotalCents), formatYuan(out.Receipt.RemainderCents)))
+			} else {
+				b.WriteString(fmt.Sprintf("批次 #G%d，本次新增 %s", out.Receipt.GroupID, formatYuan(out.Receipt.TotalAddedCents)))
+				if out.Receipt.ExistingDeductedCents > 0 {
+					b.WriteString(fmt.Sprintf("（原报总额 %s - 同期已记 %s）", formatYuan(out.Receipt.ReportedTotalCents), formatYuan(out.Receipt.ExistingDeductedCents)))
+				}
+				if out.Receipt.RemainderCents > 0 {
+					b.WriteString(fmt.Sprintf("，自动算出其余未细分 %s", formatYuan(out.Receipt.RemainderCents)))
+				}
 			}
 		} else {
 			b.WriteString(fmt.Sprintf("共入账 %s", formatYuan(out.Receipt.EffectiveTotalCents)))
@@ -124,7 +129,10 @@ func Tools(s *Service, userID uint64, convID *uint64, turn string, now func() ti
 		}
 		res.OK = true
 		res.Output = b.String()
-		if len(out.Entries) == 1 {
+		if out.Receipt.GroupID > 0 && out.Receipt.TotalAddedCents == 0 && out.Receipt.EffectiveTotalCents > 0 {
+			res.Summary = fmt.Sprintf("已细分 %s，余项 %s",
+				formatYuan(out.Receipt.EffectiveTotalCents-out.Receipt.RemainderCents), formatYuan(out.Receipt.RemainderCents))
+		} else if len(out.Entries) == 1 {
 			e := out.Entries[0]
 			res.Summary = fmt.Sprintf("记了 %s %s", e.Title, formatYuan(e.AmountCents))
 		} else {
@@ -202,33 +210,61 @@ func Tools(s *Service, userID uint64, convID *uint64, turn string, now func() ti
 		{
 			Def: llm.Tool{
 				Name:        "ledger_split_summary",
-				Description: "从已有汇总批次（#G 编号）的「其余未细分」中继续拆出一笔明细，总金额不变。",
+				Description: "从已有汇总批次（#G 编号）的「其余未细分」中一次性拆出一或多笔明细（多笔请放进 items 数组一次调用），总金额不变。",
 				Parameters: obj(map[string]any{
-					"group_id": map[string]any{"type": "integer", "description": "汇总批次编号（数字，去掉 #G）"},
-					"amount":   num("拆出的明细金额（元）"),
-					"category": str("明细分类"),
-					"title":    str("明细名称"),
-					"note":     str("备注（可选）"),
-				}, "group_id", "amount", "category"),
+					"group_id":   map[string]any{"type": "integer", "description": "汇总批次编号（数字，去掉 #G）"},
+					"items":      map[string]any{"type": "array", "description": "一次要拆出的一或多笔明细（推荐，避免拆成多次调用）", "items": itemSchema},
+					"amount":     num("单笔拆出金额（元；与 items 二选一）"),
+					"category":   str("单笔明细分类（与 items 二选一）"),
+					"title":      str("单笔明细名称"),
+					"note":       str("单笔备注（可选）"),
+					"start_date": str("开始日期 YYYY-MM-DD（可选）"),
+					"end_date":   str("结束日期 YYYY-MM-DD（可选）"),
+				}, "group_id"),
 			},
 			Label: "拆分汇总余项",
 			Run: func(ctx context.Context, args json.RawMessage) tools.Result {
 				var a struct {
-					GroupID  uint64  `json:"group_id"`
-					Amount   float64 `json:"amount"`
-					Category string  `json:"category"`
-					Title    string  `json:"title"`
-					Note     string  `json:"note"`
+					GroupID   uint64     `json:"group_id"`
+					Items     []toolItem `json:"items"`
+					Amount    float64    `json:"amount"`
+					Category  string     `json:"category"`
+					Title     string     `json:"title"`
+					Note      string     `json:"note"`
+					StartDate string     `json:"start_date"`
+					EndDate   string     `json:"end_date"`
 				}
 				_ = json.Unmarshal(args, &a)
-				res := tools.Result{Input: fmt.Sprintf("#G%d %s", a.GroupID, a.Title)}
-				out, err := s.SplitGroupRemainder(ctx, userID, a.GroupID, ItemInput{
-					AmountCents: yuanToCents(a.Amount),
-					Category:    a.Category,
-					Title:       a.Title,
-					Note:        a.Note,
-					Source:      store.LedgerSourceChat,
-				})
+				items := make([]ItemInput, 0, len(a.Items)+1)
+				for _, it := range a.Items {
+					items = append(items, convertItem(it, store.LedgerSourceChat))
+				}
+				if len(items) == 0 && a.Amount > 0 {
+					items = append(items, ItemInput{
+						AmountCents: yuanToCents(a.Amount),
+						Category:    a.Category,
+						Title:       a.Title,
+						Note:        a.Note,
+						StartDate:   a.StartDate,
+						EndDate:     a.EndDate,
+						Source:      store.LedgerSourceChat,
+					})
+				}
+				labelTitle := strings.TrimSpace(a.Title)
+				if len(a.Items) == 1 {
+					labelTitle = strings.TrimSpace(a.Items[0].Title)
+					if labelTitle == "" {
+						labelTitle = strings.TrimSpace(a.Items[0].Category)
+					}
+				} else if len(a.Items) > 1 {
+					first := strings.TrimSpace(a.Items[0].Title)
+					if first == "" {
+						first = strings.TrimSpace(a.Items[0].Category)
+					}
+					labelTitle = fmt.Sprintf("%s 等 %d 项", first, len(a.Items))
+				}
+				res := tools.Result{Input: strings.TrimSpace(fmt.Sprintf("#G%d %s", a.GroupID, labelTitle))}
+				out, err := s.SplitGroupRemainderBatch(ctx, userID, a.GroupID, items)
 				if err != nil {
 					return fail(res, err)
 				}

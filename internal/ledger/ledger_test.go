@@ -262,6 +262,53 @@ func TestAIToolsAndConfirmDelete(t *testing.T) {
 		t.Fatalf("expected remainder 23150, got %d", payload.LedgerReceipt.RemainderCents)
 	}
 
+	// 批量拆分汇总余项（AI 工具 items 数组与超额回滚）。
+	gid := payload.LedgerReceipt.GroupID
+	splitTool := callTool(t, t1, "ledger_split_summary", map[string]any{
+		"group_id": gid,
+		"items": []map[string]any{
+			{"amount": 100, "category": "交通", "title": "打车"},
+			{"amount": 31.5, "category": "购物", "title": "小礼物"},
+		},
+	})
+	if !splitTool.OK {
+		t.Fatalf("batch split tool failed: %s", splitTool.Output)
+	}
+	var splitPayload struct {
+		LedgerReceipt Receipt `json:"ledger_receipt"`
+	}
+	if err := json.Unmarshal([]byte(splitTool.Detail), &splitPayload); err != nil {
+		t.Fatal(err)
+	}
+	if splitPayload.LedgerReceipt.RemainderCents != 10000 || splitPayload.LedgerReceipt.EffectiveTotalCents != 30000 {
+		t.Fatalf("unexpected batch split receipt: %+v", splitPayload.LedgerReceipt)
+	}
+	if !strings.Contains(splitTool.Output, "总额 ¥300.00 保持不变") {
+		t.Fatalf("expected split output to preserve total, got: %s", splitTool.Output)
+	}
+	// 超出剩余额度应整体失败并回滚。
+	overSplit := callTool(t, t1, "ledger_split_summary", map[string]any{
+		"group_id": gid,
+		"items": []map[string]any{
+			{"amount": 60, "category": "餐饮", "title": "夜宵"},
+			{"amount": 50, "category": "娱乐", "title": "电玩"},
+		},
+	})
+	if overSplit.OK {
+		t.Fatal("over-limit batch split should fail")
+	}
+	// 刚好拆完余项时，「其余未细分」条目应被清除。
+	exactSplit, err := s.SplitGroupRemainderBatch(ctx, 1, gid, []ItemInput{
+		{AmountCents: 6000, Category: "餐饮", Title: "夜宵"},
+		{AmountCents: 4000, Category: "娱乐", Title: "电玩"},
+	})
+	if err != nil {
+		t.Fatalf("exact full batch split failed: %v", err)
+	}
+	if exactSplit.Receipt.RemainderCents != 0 || len(exactSplit.Receipt.Entries) != 5 {
+		t.Fatalf("expected 0 remainder and 5 itemized entries, got rem=%d entries=%d", exactSplit.Receipt.RemainderCents, len(exactSplit.Receipt.Entries))
+	}
+
 	q := callTool(t, t1, "ledger_query", map[string]any{})
 	if !q.OK || !strings.Contains(q.Output, "¥300.00") {
 		t.Fatalf("unexpected query output: %s", q.Output)
@@ -286,8 +333,8 @@ func TestAIToolsAndConfirmDelete(t *testing.T) {
 		t.Fatalf("next-turn confirm should succeed: %s", del2.Output)
 	}
 	rows, _, _, err := s.QueryEntries(ctx, 1, "2026-12-01", "2026-12-31", "", "", "", now())
-	if err != nil || len(rows) != 1 {
-		t.Fatalf("expected 1 remaining summary entry after delete, got %d err=%v", len(rows), err)
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("expected 4 remaining itemized entries after delete, got %d err=%v", len(rows), err)
 	}
 }
 
