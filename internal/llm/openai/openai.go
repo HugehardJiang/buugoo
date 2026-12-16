@@ -35,6 +35,29 @@ func isOpenCode(baseURL string) bool {
 	return err == nil && (u.Hostname() == "opencode.ai" || strings.HasSuffix(u.Hostname(), ".opencode.ai"))
 }
 
+// isOpenAI 报告是不是 OpenAI 官方接口（支持 prompt_cache_key 路由到同一缓存桶）。
+func isOpenAI(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	return err == nil && (u.Hostname() == "api.openai.com" || strings.HasSuffix(u.Hostname(), ".openai.com"))
+}
+
+// supportsCacheControl 报告模型是否需要显式 cache_control 断点（Anthropic / OpenRouter Claude）。
+func supportsCacheControl(baseURL, model string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "api.anthropic.com" || strings.HasSuffix(host, ".anthropic.com") {
+		return true
+	}
+	if host == "openrouter.ai" || strings.HasSuffix(host, ".openrouter.ai") {
+		m := strings.ToLower(model)
+		return strings.HasPrefix(m, "anthropic/") || strings.Contains(m, "claude")
+	}
+	return false
+}
+
 type client struct {
 	baseURL string
 	apiKey  string
@@ -92,6 +115,14 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
+func (c client) sessionKey(ctx context.Context) string {
+	session := llm.SessionFrom(ctx)
+	if session == "" {
+		return c.session
+	}
+	return session
+}
+
 // do 发送 POST 请求。服务返回 429、5xx 时总会重试几次（这时还没收到任何内容，流式请求重试也安全）；
 // retry 为 true 时网络错误也重试（流式请求不重试网络错误，免得等好几个超时）。
 func (c client) do(ctx context.Context, path string, body any, retry bool) (*http.Response, error) {
@@ -105,10 +136,7 @@ func (c client) do(ctx context.Context, path string, body any, retry bool) (*htt
 	opencode := isOpenCode(c.baseURL)
 	// OpenCode Go 要求每个请求都带会话编号：聊天时用对话的编号；测试连接、起标题、提取记忆这类
 	// 不属于某段对话的请求，用这个客户端固定的一个编号。
-	session := llm.SessionFrom(ctx)
-	if session == "" {
-		session = c.session
-	}
+	session := c.sessionKey(ctx)
 	sid := reroutes.get(session)
 	var lastErr error
 	for i := 0; i <= maxRetries; i++ {
@@ -248,6 +276,7 @@ func (c *Chat) Model() string { return c.cfg.Model }
 
 type chatRequest struct {
 	Model           string         `json:"model"`
+	PromptCacheKey  string         `json:"prompt_cache_key,omitempty"`
 	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
 	EnableThinking  *bool          `json:"enable_thinking,omitempty"`
 	Thinking        *thinkingParam `json:"thinking,omitempty"`
@@ -261,6 +290,10 @@ type chatRequest struct {
 	ResponseFormat  *respFormat    `json:"response_format,omitempty"`
 }
 
+type cacheControl struct {
+	Type string `json:"type"`
+}
+
 type streamOptions struct {
 	IncludeUsage bool `json:"include_usage"`
 }
@@ -269,7 +302,7 @@ type respFormat struct {
 	Type string `json:"type"`
 }
 
-// wireMessage 是 OpenAI 格式的消息。Content 为字符串，或带图片时为内容块数组。
+// wireMessage 是 OpenAI 格式的消息。Content 为字符串，或带图片/缓存标记时为内容块数组。
 type wireMessage struct {
 	Role             string         `json:"role"`
 	Content          any            `json:"content"`
@@ -279,9 +312,10 @@ type wireMessage struct {
 }
 
 type wirePart struct {
-	Type     string    `json:"type"`
-	Text     string    `json:"text,omitempty"`
-	ImageURL *imageURL `json:"image_url,omitempty"`
+	Type         string        `json:"type"`
+	Text         string        `json:"text,omitempty"`
+	ImageURL     *imageURL     `json:"image_url,omitempty"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
 }
 
 type imageURL struct {
@@ -311,9 +345,36 @@ type wireToolDef struct {
 	Parameters  map[string]any `json:"parameters"`
 }
 
+func attachCacheBreakpoint(w *wireMessage) {
+	bp := &cacheControl{Type: "ephemeral"}
+	switch v := w.Content.(type) {
+	case string:
+		if v == "" {
+			return
+		}
+		w.Content = []wirePart{{Type: "text", Text: v, CacheControl: bp}}
+	case []wirePart:
+		if len(v) == 0 {
+			return
+		}
+		v[len(v)-1].CacheControl = bp
+		w.Content = v
+	}
+}
+
+func hasWireContent(w wireMessage) bool {
+	switch v := w.Content.(type) {
+	case string:
+		return v != ""
+	case []wirePart:
+		return len(v) > 0
+	}
+	return false
+}
+
 // wireMessages 转换为 OpenAI 格式。思考过程只在 DeepSeek 格式下回传（DeepSeek 使用工具时要求回传，
 // 其他服务可能不接受这个字段）。
-func (c *Chat) wireMessages(msgs []llm.Message) []wireMessage {
+func (c *Chat) wireMessages(msgs []llm.Message, cacheBreakpoints bool) []wireMessage {
 	out := make([]wireMessage, 0, len(msgs))
 	for _, m := range msgs {
 		w := wireMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID}
@@ -336,19 +397,34 @@ func (c *Chat) wireMessages(msgs []llm.Message) []wireMessage {
 		}
 		out = append(out, w)
 	}
+	if cacheBreakpoints && len(out) > 0 {
+		// 断点 1 放在系统提示词，断点 2 从倒数第 2 条往前找最近一条非空 user/assistant 消息，
+		// 避开空 content 的 tool_calls 助手消息和 tool 角色消息。
+		attachCacheBreakpoint(&out[0])
+		for i := len(out) - 2; i >= 1; i-- {
+			if (out[i].Role == llm.RoleUser || out[i].Role == llm.RoleAssistant) && hasWireContent(out[i]) {
+				attachCacheBreakpoint(&out[i])
+				break
+			}
+		}
+	}
 	return out
 }
 
-func (c *Chat) build(req llm.ChatRequest, stream bool) chatRequest {
+func (c *Chat) build(ctx context.Context, req llm.ChatRequest, stream bool) chatRequest {
+	model := req.Model
+	if model == "" {
+		model = c.cfg.Model
+	}
 	r := chatRequest{
-		Model:       req.Model,
-		Messages:    c.wireMessages(req.Messages),
+		Model:       model,
+		Messages:    c.wireMessages(req.Messages, supportsCacheControl(c.cfg.BaseURL, model)),
 		Temperature: req.Temperature,
 		MaxTokens:   req.MaxTokens,
 		Stream:      stream,
 	}
-	if r.Model == "" {
-		r.Model = c.cfg.Model
+	if isOpenAI(c.cfg.BaseURL) {
+		r.PromptCacheKey = c.sessionKey(ctx)
 	}
 	if r.Temperature == nil {
 		t := c.cfg.Temperature
@@ -455,7 +531,7 @@ func (c *Chat) Chat(ctx context.Context, req llm.ChatRequest) (*llm.ChatResponse
 		ctx, cancel = context.WithTimeout(ctx, c.cfg.Timeout)
 		defer cancel()
 	}
-	resp, err := c.do(ctx, "/chat/completions", c.build(req, false), true)
+	resp, err := c.do(ctx, "/chat/completions", c.build(ctx, req, false), true)
 	if err != nil {
 		return nil, err
 	}
@@ -483,7 +559,7 @@ func (c *Chat) Chat(ctx context.Context, req llm.ChatRequest) (*llm.ChatResponse
 
 // ChatStream 实现 llm.ChatProvider。流式请求不重试（避免重复输出）。
 func (c *Chat) ChatStream(ctx context.Context, req llm.ChatRequest) (llm.ChatStream, error) {
-	resp, err := c.do(ctx, "/chat/completions", c.build(req, true), false)
+	resp, err := c.do(ctx, "/chat/completions", c.build(ctx, req, true), false)
 	if err != nil {
 		return nil, err
 	}

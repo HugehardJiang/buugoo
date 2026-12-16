@@ -470,15 +470,20 @@ func toolName(server, tool string) string {
 
 // Tools 返回这些插件的工具（连不上的插件跳过）。
 func (m *Manager) Tools(ctx context.Context, servers []store.MCPServer) []tools.Extra {
+	// 对插件及其工具列表排序，保证多轮请求时工具定义与 Hint 顺序稳定，避免 KV 前缀缓存失效。
+	sortedServers := append([]store.MCPServer(nil), servers...)
+	sort.Slice(sortedServers, func(i, j int) bool { return sortedServers[i].Name < sortedServers[j].Name })
 	var out []tools.Extra
 	var hint []string
-	for _, s := range servers {
+	for _, s := range sortedServers {
 		client, list, err := m.connect(ctx, s)
 		if err != nil || len(list) == 0 {
 			continue
 		}
+		sortedTools := append([]Tool(nil), list...)
+		sort.Slice(sortedTools, func(i, j int) bool { return sortedTools[i].Name < sortedTools[j].Name })
 		hint = append(hint, s.Name)
-		for _, t := range list {
+		for _, t := range sortedTools {
 			out = append(out, m.extra(s, client, t))
 		}
 	}

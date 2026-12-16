@@ -53,6 +53,7 @@ func migrations() []*gormigrate.Migration {
 		migrationV30(),
 		migrationV31(),
 		migrationV32(),
+		migrationV33(),
 	}
 }
 

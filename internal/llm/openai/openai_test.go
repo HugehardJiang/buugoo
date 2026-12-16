@@ -214,7 +214,7 @@ func TestThinkingStyles(t *testing.T) {
 	for _, tc := range cases {
 		cfg := base
 		cfg.ThinkingStyle, cfg.ThinkingModel = tc.style, "reasoner"
-		r := NewChat(cfg).build(llm.ChatRequest{Thinking: tc.level}, true)
+		r := NewChat(cfg).build(context.Background(), llm.ChatRequest{Thinking: tc.level}, true)
 		if !tc.check(r) {
 			t.Errorf("%s/%s: %+v", tc.style, tc.level, r)
 		}
@@ -420,5 +420,79 @@ func TestOpenCodeReroute(t *testing.T) {
 	got = nil
 	if _, err := oc.do(llm.WithSession(context.Background(), "bad"), "/chat/completions", map[string]any{}, false); err == nil || len(got) != 1 {
 		t.Fatalf("400 不应重试：%v %q", err, got)
+	}
+}
+
+func TestPromptCacheKeyAndBreakpoints(t *testing.T) {
+	// 1. OpenAI 官方端点应附带 prompt_cache_key（优先取 WithSession 中的会话标识）。
+	openaiChat := NewChat(chatCfg("https://api.openai.com"))
+	ctx := llm.WithSession(context.Background(), "conv-42")
+	req := openaiChat.build(ctx, llm.ChatRequest{
+		Model: "gpt-4o",
+		Messages: []llm.Message{
+			{Role: llm.RoleSystem, Content: "system"},
+			{Role: llm.RoleUser, Content: "hi"},
+		},
+	}, false)
+	if req.PromptCacheKey != "conv-42" {
+		t.Fatalf("OpenAI prompt_cache_key=%q want conv-42", req.PromptCacheKey)
+	}
+	if s, ok := req.Messages[0].Content.(string); !ok || s != "system" {
+		t.Fatalf("OpenAI 不应插入 Anthropic cache_control：%T", req.Messages[0].Content)
+	}
+
+	// 2. 非 OpenAI 端点（如 DeepSeek）不应下发 prompt_cache_key 或 cache_control。
+	dsChat := NewChat(chatCfg("https://api.deepseek.com"))
+	dsReq := dsChat.build(ctx, llm.ChatRequest{
+		Model: "deepseek-chat",
+		Messages: []llm.Message{
+			{Role: llm.RoleSystem, Content: "system"},
+			{Role: llm.RoleUser, Content: "hi"},
+		},
+	}, false)
+	if dsReq.PromptCacheKey != "" {
+		t.Fatalf("非 OpenAI 不应下发 prompt_cache_key: %q", dsReq.PromptCacheKey)
+	}
+	if _, ok := dsReq.Messages[0].Content.(string); !ok {
+		t.Fatalf("非 Claude 不应改写为 parts 数组: %T", dsReq.Messages[0].Content)
+	}
+
+	// 3. OpenRouter Claude 与 Anthropic 端点应注入 cache_control 断点，并跳过末尾空的 tool_calls/tool 消息。
+	for _, tc := range []struct {
+		name    string
+		baseURL string
+		model   string
+	}{
+		{"openrouter-claude", "https://openrouter.ai/api", "anthropic/claude-sonnet-4"},
+		{"anthropic", "https://api.anthropic.com", "claude-3-7-sonnet"},
+	} {
+		cc := NewChat(chatCfg(tc.baseURL))
+		built := cc.build(ctx, llm.ChatRequest{
+			Model: tc.model,
+			Messages: []llm.Message{
+				{Role: llm.RoleSystem, Content: "system"},
+				{Role: llm.RoleUser, Content: "查一下"},
+				{Role: llm.RoleAssistant, Content: "", ToolCalls: []llm.ToolCall{{ID: "t1", Name: "fn", Arguments: "{}"}}},
+				{Role: llm.RoleTool, Content: "tool out", ToolCallID: "t1"},
+			},
+		}, false)
+		if built.PromptCacheKey != "" {
+			t.Fatalf("%s 不应下发 prompt_cache_key", tc.name)
+		}
+		p0, ok0 := built.Messages[0].Content.([]wirePart)
+		if !ok0 || len(p0) != 1 || p0[0].CacheControl == nil || p0[0].CacheControl.Type != "ephemeral" {
+			t.Fatalf("%s messages[0] 断点异常: %+v", tc.name, built.Messages[0].Content)
+		}
+		// 倒数第 2 条助手消息 content 为空，断点应向前落到最后一条非空 user/assistant 消息（索引 1）。
+		p1, ok1 := built.Messages[1].Content.([]wirePart)
+		if !ok1 || len(p1) != 1 || p1[0].CacheControl == nil || p1[0].CacheControl.Type != "ephemeral" {
+			t.Fatalf("%s messages[1] 断点异常: %+v", tc.name, built.Messages[1].Content)
+		}
+		if _, ok := built.Messages[2].Content.(string); !ok {
+			t.Fatalf("%s 空助手消息不应被改为 parts 数组: %+v", tc.name, built.Messages[2].Content)
+		}
+		if _, ok := built.Messages[3].Content.(string); !ok {
+			t.Fatalf("%s tool 消息不应加断点: %+v", tc.name, built.Messages[3].Content)
+		}
 	}
 }

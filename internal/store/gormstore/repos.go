@@ -482,6 +482,19 @@ func (r messageRepo) Finish(ctx context.Context, m *store.Message) error {
 	return nil
 }
 
+func (r messageRepo) SetPromptContext(ctx context.Context, userID, id uint64, promptContext string) error {
+	res := r.db.WithContext(ctx).Model(&store.Message{}).
+		Where("id = ? AND user_id = ?", id, userID).
+		Update("prompt_context", promptContext)
+	if res.Error != nil {
+		return mapErr(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 func (r messageRepo) Recent(ctx context.Context, userID, conversationID uint64, limit int) ([]store.Message, error) {
 	return r.Before(ctx, userID, conversationID, 0, limit)
 }

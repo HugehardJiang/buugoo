@@ -220,6 +220,8 @@ type MessageRepo interface {
 	ModelName(ctx context.Context, modelID uint64) (string, error)
 	// Finish 更新助手消息的内容、状态与用量（流式输出结束后调用）。
 	Finish(ctx context.Context, m *Message) error
+	// SetPromptContext 保存发送用户消息时冻结的〔此刻〕上下文快照。
+	SetPromptContext(ctx context.Context, userID, id uint64, promptContext string) error
 	// CacheStats 返回对话里缓存命中的情况：最近一条有缓存信息的回复的命中率，和全部有缓存信息的回复合计的命中率
 	// （百分比，没有数据时为空）。
 	CacheStats(ctx context.Context, userID, conversationID uint64) (last, total *int, err error)

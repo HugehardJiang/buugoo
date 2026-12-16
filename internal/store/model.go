@@ -184,8 +184,10 @@ type Message struct {
 	// ToolLog 是本轮回复中的工具调用记录（JSON 数组，见 chat.ToolRecord），用于展示。
 	ToolLog string `gorm:"size:65536"`
 	// Error 是这条回复失败的原因（密钥已打码），成功时为空。
-	Error     string `gorm:"type:text"`
-	CreatedAt time.Time
+	Error string `gorm:"type:text"`
+	// PromptContext 冻结并保存发送这条用户消息时附带的〔此刻〕动态上下文，后续轮次原样回放以保持前缀缓存命中。
+	PromptContext string `gorm:"type:text"`
+	CreatedAt     time.Time
 }
 
 // 思考参数格式：不同服务开启思考的方式不同。

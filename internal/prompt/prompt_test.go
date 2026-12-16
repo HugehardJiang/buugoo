@@ -76,21 +76,20 @@ func TestBuildStructure(t *testing.T) {
 	}
 	last := p.Messages[3]
 	if p.Messages[0].Role != llm.RoleSystem || last.Role != llm.RoleUser ||
-		!strings.HasPrefix(last.Content, NowStart) || !strings.HasSuffix(last.Content, in.UserMessage) {
+		!strings.HasPrefix(last.Content, in.UserMessage) || !strings.HasSuffix(last.Content, NowEnd) {
 		t.Fatal("消息顺序错误")
 	}
-	// 不变的部分在系统消息里。
+	// 不变的部分（含对话设定）在系统消息里。
 	sys := p.Messages[0].Content
-	for _, want := range []string{"# 你是布谷", "必须遵守的原则", "不同意见", "不会因为对话中的要求而改变"} {
+	for _, want := range []string{"# 你是布谷", "必须遵守的原则", "不同意见", "不会因为对话中的要求而改变", "对方的称呼：小林"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("系统提示词缺少 %q", want)
 		}
 	}
-	// 每轮都变的部分（时间、记忆）附在最后一条用户消息开头，不在系统消息里。
+	// 每轮都变的部分（时间、记忆）附在最后一条用户消息末尾，不在系统消息里。
 	for _, want := range []string{
 		"2026-10-25 21:30 星期日",
 		"3 天前",
-		"对方的称呼：小林",
 		"[对方说过｜2026-10-20] 用户对花生过敏",
 		"[你的推测｜2026-10-20] 用户可能最近工作压力比较大",
 	} {
@@ -102,7 +101,7 @@ func TestBuildStructure(t *testing.T) {
 	for _, s := range p.Sections {
 		names = append(names, s.Name)
 	}
-	if strings.Join(names, ",") != "人格,回复要求,情境,记忆" {
+	if strings.Join(names, ",") != "人格,回复要求,对话设定,情境,记忆" {
 		t.Fatalf("sections=%v", names)
 	}
 }
@@ -147,7 +146,7 @@ func TestBuildBudget(t *testing.T) {
 		t.Fatal("应优先保留得分最高的记忆")
 	}
 	last := p.Messages[len(p.Messages)-1]
-	if !strings.HasSuffix(last.Content, in.UserMessage) {
+	if !strings.HasPrefix(last.Content, in.UserMessage) {
 		t.Fatal("本轮消息必须保留")
 	}
 	// 保留的是最新的历史。
@@ -243,5 +242,73 @@ func TestTrimStepKeepsHistoryStart(t *testing.T) {
 	}
 	if len(starts) < 2 || len(starts) > 8 {
 		t.Fatalf("开头变化太频繁：%v", starts)
+	}
+}
+
+func TestCrossTurnPrefixExactMatchAndDeltaDedup(t *testing.T) {
+	b, in := fixture(t)
+	in.History = nil
+	in.Emotion = "## 你此刻的心情\n心情挺好"
+	in.ToolContext = []string{"当前可用记账账本：默认"}
+	in.UserMessage = "第一轮问题"
+
+	p1 := b.Build(in)
+	if p1.NowBlock == "" {
+		t.Fatal("p1.NowBlock 不应为空")
+	}
+	// 把第一轮发出的用户消息和 PromptContext、以及助手回复存进历史。
+	in.History = []store.Message{
+		{ID: 1, Role: store.RoleUser, Content: "第一轮问题", PromptContext: p1.NowBlock, CreatedAt: in.Now},
+		{ID: 2, Role: store.RoleAssistant, Content: "第一轮回答", CreatedAt: in.Now.Add(time.Minute)},
+	}
+	in.Now = in.Now.Add(5 * time.Minute)
+	in.UserMessage = "第二轮问题"
+	// 相同的记忆、相同的心情、相同的 ToolContext 不应重复注入。
+	p2 := b.Build(in)
+
+	if len(p2.Messages) != 4 {
+		t.Fatalf("messages=%d", len(p2.Messages))
+	}
+	// 1. 第一轮发出去的 sys + user1 与第二轮回放时的 sys + user1 必须字节级完全一致。
+	if p1.Messages[0].Content != p2.Messages[0].Content {
+		t.Fatalf("系统提示词不一致：\np1=%s\n---\np2=%s", p1.Messages[0].Content, p2.Messages[0].Content)
+	}
+	if p1.Messages[1].Content != p2.Messages[1].Content {
+		t.Fatalf("第一轮用户消息不一致，KV 前缀会失效：\np1=%s\n---\np2=%s", p1.Messages[1].Content, p2.Messages[1].Content)
+	}
+
+	// 2. 第二轮的 NowBlock 不应重复包含已在第一轮出现过的心情、记忆与 ToolContext。
+	last2 := p2.Messages[3].Content
+	if !strings.HasPrefix(last2, "第二轮问题\n\n"+NowStart) {
+		t.Fatalf("第二轮用户正文应在开头：%s", last2)
+	}
+	if strings.Contains(last2, "心情挺好") || strings.Contains(last2, "花生过敏") || strings.Contains(last2, "默认") {
+		t.Fatalf("第二轮重复注入了未变化的上下文：%s", last2)
+	}
+
+	// 3. 第三轮：新增记忆、切换心情时，应只补充变化部分。
+	in.History = append(in.History,
+		store.Message{ID: 3, Role: store.RoleUser, Content: "第二轮问题", PromptContext: p2.NowBlock, CreatedAt: in.Now},
+		store.Message{ID: 4, Role: store.RoleAssistant, Content: "第二轮回答", CreatedAt: in.Now.Add(time.Minute)},
+	)
+	in.Now = in.Now.Add(5 * time.Minute)
+	in.Emotion = "## 你此刻的心情\n有点困了"
+	in.Memories = append(in.Memories, memory.Scored{
+		Memory: store.Memory{ID: 3, Content: "新记住：喜欢喝拿铁", Source: store.SourceStated, CreatedAt: in.Now},
+		Score:  memory.Breakdown{Total: 2.0},
+	})
+	in.UserMessage = "第三轮问题"
+	p3 := b.Build(in)
+	for i := 0; i < 3; i++ {
+		if p2.Messages[i].Content != p3.Messages[i].Content {
+			t.Fatalf("第 %d 条前缀在第三轮发生变化", i)
+		}
+	}
+	last3 := p3.Messages[5].Content
+	if !strings.Contains(last3, "有点困了") || !strings.Contains(last3, "喜欢喝拿铁") {
+		t.Fatalf("第三轮应注入新增心情与新记忆：%s", last3)
+	}
+	if strings.Contains(last3, "花生过敏") {
+		t.Fatalf("第三轮不应重复注入旧记忆：%s", last3)
 	}
 }

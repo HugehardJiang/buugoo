@@ -143,6 +143,23 @@ const (
 	toolNoteEnd   = "〔工具记录结束〕"
 )
 
+// withPromptContext 把保存过的〔此刻〕上下文拼回用户消息末尾，保证多轮对话回放时历史前缀字节级不变。
+func withPromptContext(history []store.Message) []store.Message {
+	out := make([]store.Message, len(history))
+	copy(out, history)
+	for i := range out {
+		if out[i].Role != store.RoleUser || out[i].PromptContext == "" || strings.Contains(out[i].Content, out[i].PromptContext) {
+			continue
+		}
+		if out[i].Content != "" {
+			out[i].Content += "\n\n" + out[i].PromptContext
+		} else {
+			out[i].Content = out[i].PromptContext
+		}
+	}
+	return out
+}
+
 // withToolNotes 把工具记录放回历史：附在引出这次回复的那条用户消息后面，并标明是系统附上的、对方看不到。
 // 不放进助手自己的消息里，否则模型会照着这个格式把记录写进新的回复。前面没有用户消息时才放在助手消息前面。
 func withToolNotes(history []store.Message) []store.Message {

@@ -1,9 +1,11 @@
 package skills
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -31,6 +33,10 @@ func Tools(m *Manager, list []store.Skill, runner tools.Runner, ws tools.Workspa
 	if m == nil || len(list) == 0 {
 		return nil
 	}
+	// 按名称排序后再构造提示词与 enum，保证每轮请求的 KV 前缀字节级一致。
+	sorted := slices.Clone(list)
+	slices.SortFunc(sorted, func(a, b store.Skill) int { return cmp.Compare(a.Name, b.Name) })
+	list = sorted
 	byName := map[string]store.Skill{}
 	var hint strings.Builder
 	hint.WriteString("use_skill / read_skill_file / run_skill_script：已安装的 skill 是现成的做事方法。对方的要求和下面某个 skill 的说明对得上时，" +

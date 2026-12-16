@@ -389,3 +389,24 @@ func waitConnected(t *testing.T, m *Manager, n int) {
 	}
 	t.Fatal("plugins did not connect")
 }
+
+func TestToolsDeterministicOrder(t *testing.T) {
+	m := &Manager{
+		conns: map[uint64]*conn{
+			1: {client: &Client{}, tools: []Tool{{Name: "z_tool"}, {Name: "a_tool"}}},
+			2: {client: &Client{}, tools: []Tool{{Name: "b_tool"}, {Name: "a_tool"}}},
+		},
+	}
+	srvB := store.MCPServer{ID: 1, Name: "s-beta", Enabled: true}
+	srvA := store.MCPServer{ID: 2, Name: "s-alpha", Enabled: true}
+	out := m.Tools(context.Background(), []store.MCPServer{srvB, srvA})
+	if len(out) != 4 {
+		t.Fatalf("tools=%d", len(out))
+	}
+	wantNames := []string{"mcp_s_alpha_a_tool", "mcp_s_alpha_b_tool", "mcp_s_beta_a_tool", "mcp_s_beta_z_tool"}
+	for i, w := range wantNames {
+		if out[i].Def.Name != w {
+			t.Fatalf("idx %d=%q want %q", i, out[i].Def.Name, w)
+		}
+	}
+}

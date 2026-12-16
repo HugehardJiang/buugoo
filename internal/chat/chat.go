@@ -265,7 +265,8 @@ func (s *Service) prepare(ctx context.Context, u *store.User, conv *store.Conver
 		history = slices.DeleteFunc(history, func(m store.Message) bool { return slices.Contains(in.skip, m.ID) })
 	}
 	vision := in.model != nil && in.model.Vision
-	history, histImages := s.renderHistory(ctx, u, withToolNotes(history), vision)
+	history, histImages := s.renderHistory(ctx, u, history, vision)
+	history = withToolNotes(withPromptContext(history))
 	_, budget := contextSize(in.model)
 	userText, images, err := s.renderAttachments(in.content, in.attachments, vision, s.docChars())
 	if err != nil {
@@ -316,12 +317,9 @@ func (s *Service) prepare(ctx context.Context, u *store.User, conv *store.Conver
 	return &prepared{conv: conv, history: history, prompt: p, userText: userText, images: images}, nil
 }
 
-// trimStep 是历史放不下时一次舍弃的条数：会自动压缩时放不下就会压缩，一条条舍弃即可；
-// 不压缩时一次舍弃 16 条，开头的聊天记录能连续好几轮不变，提示词缓存才能命中。
+// trimStep 是历史放不下时一次舍弃的条数：按 16 条固定窗口对齐舍弃，
+// 保证提示词前缀连续多轮不变，最大化服务商前缀缓存命中。
 func (s *Service) trimStep() int {
-	if s.summarizer != nil {
-		return 1
-	}
 	return 16
 }
 
@@ -499,9 +497,13 @@ func (s *Service) respond(ctx context.Context, u *store.User, conv *store.Conver
 		return nil, err
 	}
 
-	userMsg := &store.Message{ConversationID: conv.ID, UserID: u.ID, Role: store.RoleUser, Content: content}
+	userMsg := &store.Message{ConversationID: conv.ID, UserID: u.ID, Role: store.RoleUser, Content: content, PromptContext: p.prompt.NowBlock}
 	if again != nil {
 		userMsg = again.user
+		userMsg.PromptContext = p.prompt.NowBlock
+		if err := s.store.Messages().SetPromptContext(ctx, u.ID, userMsg.ID, userMsg.PromptContext); err != nil {
+			return nil, fmt.Errorf("更新消息上下文: %w", err)
+		}
 		if err := s.store.Messages().Delete(ctx, u.ID, again.oldReply); err != nil {
 			return nil, fmt.Errorf("删除原来的回复: %w", err)
 		}

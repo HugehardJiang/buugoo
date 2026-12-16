@@ -78,8 +78,8 @@ func TestCosplayConversation(t *testing.T) {
 	if strings.Contains(sys, "扮演别人") {
 		t.Fatalf("不应有布谷的「拒绝扮演别人」原则: %s", sys)
 	}
-	if len(sink.mems) != 1 || !strings.Contains(last, "花生过敏") || !strings.Contains(last, "不会写进这些记忆") {
-		t.Fatalf("应参考记忆: mems=%+v last=%s", sink.mems, last)
+	if len(sink.mems) != 1 || !strings.Contains(last, "花生过敏") || !strings.Contains(sys, "不会写进这些记忆") {
+		t.Fatalf("应参考记忆: mems=%+v sys=%s last=%s", sink.mems, sys, last)
 	}
 	if _, total, _ := e.db.Memories().List(ctx, e.user.ID, store.MemoryFilter{}, 10, 0); total != 1 {
 		t.Fatalf("不应写记忆，现在有 %d 条", total)
@@ -97,9 +97,9 @@ func TestCosplayConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sink, _, last = send(off, "那花生呢")
-	if len(sink.mems) != 0 || strings.Contains(last, "花生过敏") || !strings.Contains(last, "不参考对方以前的聊天") {
-		t.Fatalf("不应参考记忆: mems=%+v last=%s", sink.mems, last)
+	sink, sys, last = send(off, "那花生呢")
+	if len(sink.mems) != 0 || strings.Contains(last, "花生过敏") || !strings.Contains(sys, "不参考对方以前的聊天") {
+		t.Fatalf("不应参考记忆: mems=%+v sys=%s last=%s", sink.mems, sys, last)
 	}
 
 	// 卡删掉后，用它建的对话照样能聊；但不能再用它建新对话。

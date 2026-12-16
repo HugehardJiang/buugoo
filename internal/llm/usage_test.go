@@ -9,8 +9,12 @@ func TestUsageCachedTokens(t *testing.T) {
 	cases := map[string]int{
 		// DeepSeek
 		`{"prompt_tokens":1000,"completion_tokens":20,"prompt_cache_hit_tokens":800,"prompt_cache_miss_tokens":200}`: 800,
-		// OpenAI 格式
+		// OpenAI Chat Completions 格式
 		`{"prompt_tokens":1000,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":640}}`: 640,
+		// OpenAI Responses / 兼容格式
+		`{"prompt_tokens":1000,"completion_tokens":20,"input_tokens_details":{"cached_tokens":720}}`: 720,
+		// Anthropic / Claude 格式
+		`{"prompt_tokens":1000,"completion_tokens":20,"cache_read_input_tokens":880}`: 880,
 		// 没有缓存信息
 		`{"prompt_tokens":1000,"completion_tokens":20}`: 0,
 		// 自己保存的格式

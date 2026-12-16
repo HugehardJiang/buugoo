@@ -112,28 +112,43 @@ func (u *Usage) Add(o Usage) {
 }
 
 // UnmarshalJSON 读取各家服务商的用量格式：缓存命中的 token 在 DeepSeek 是 prompt_cache_hit_tokens，
-// 在 OpenAI 格式里是 prompt_tokens_details.cached_tokens。
+// UnmarshalJSON 兼容多家服务的缓存用量格式：DeepSeek 用 prompt_cache_hit_tokens，
+// OpenAI 格式用 prompt_tokens_details.cached_tokens 或 input_tokens_details.cached_tokens，
+// Anthropic / OpenRouter 部分模型用 input_tokens + cache_read_input_tokens。
 func (u *Usage) UnmarshalJSON(b []byte) error {
 	var raw struct {
 		PromptTokens     int  `json:"prompt_tokens"`
+		InputTokens      int  `json:"input_tokens"`
 		CompletionTokens int  `json:"completion_tokens"`
 		CachedTokens     int  `json:"cached_tokens"`
 		CacheReported    bool `json:"cache_reported"`
 		CacheHit         *int `json:"prompt_cache_hit_tokens"`
+		CacheReadInput   *int `json:"cache_read_input_tokens"`
 		Details          *struct {
 			CachedTokens int `json:"cached_tokens"`
 		} `json:"prompt_tokens_details"`
+		InputDetails *struct {
+			CachedTokens int `json:"cached_tokens"`
+		} `json:"input_tokens_details"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
 	}
-	u.PromptTokens, u.CompletionTokens, u.CachedTokens = raw.PromptTokens, raw.CompletionTokens, raw.CachedTokens
+	promptTokens := raw.PromptTokens
+	if promptTokens == 0 && raw.InputTokens > 0 {
+		promptTokens = raw.InputTokens
+	}
+	u.PromptTokens, u.CompletionTokens, u.CachedTokens = promptTokens, raw.CompletionTokens, raw.CachedTokens
 	u.CacheReported = raw.CacheReported
 	switch {
 	case raw.CacheHit != nil:
 		u.CachedTokens, u.CacheReported = *raw.CacheHit, true
 	case raw.Details != nil:
 		u.CachedTokens, u.CacheReported = raw.Details.CachedTokens, true
+	case raw.InputDetails != nil:
+		u.CachedTokens, u.CacheReported = raw.InputDetails.CachedTokens, true
+	case raw.CacheReadInput != nil:
+		u.CachedTokens, u.CacheReported = *raw.CacheReadInput, true
 	}
 	u.CachedTokens = min(max(u.CachedTokens, 0), u.PromptTokens)
 	return nil

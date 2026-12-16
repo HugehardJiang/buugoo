@@ -287,8 +287,8 @@ func TestSendFlowAndMemoryRoundTrip(t *testing.T) {
 	if last := req.Messages[len(req.Messages)-1].Content; !strings.Contains(last, "用户对花生过敏") || strings.Contains(req.Messages[0].Content, "用户对花生过敏") {
 		t.Fatal("记忆应附在最后一条消息里（不放进系统提示词，免得缓存失效）")
 	}
-	if len(req.Messages) != 4 || req.Messages[1].Content != "我对花生过敏" {
-		t.Fatalf("应包含上一轮对话历史: %+v", req.Messages)
+	if len(req.Messages) != 4 || req.Messages[1].Content != e.chat.reqs[0].Messages[1].Content || !strings.HasPrefix(req.Messages[1].Content, "我对花生过敏") {
+		t.Fatalf("应包含上一轮对话历史并保持前缀一致: %+v", req.Messages)
 	}
 	m, _ := e.db.Memories().Get(ctx, e.user.ID, mems[0].ID)
 	if m.AccessCount != 1 {
@@ -753,7 +753,7 @@ func TestConversationSummary(t *testing.T) {
 	if hasPrefix(req.Messages, "第1句") {
 		t.Fatal("已整理的消息不应出现")
 	}
-	if !hasPrefix(req.Messages, fmt.Sprintf("第%d句", rounds+1)) || !strings.HasSuffix(req.Messages[len(req.Messages)-1].Content, "接着说") {
+	if !hasPrefix(req.Messages, fmt.Sprintf("第%d句", rounds+1)) || !strings.HasPrefix(req.Messages[len(req.Messages)-1].Content, "接着说") {
 		t.Fatal("最近的消息应原样保留")
 	}
 	// 手动压缩：只剩最近的消息时没有可压缩的。
@@ -1116,8 +1116,8 @@ func TestTemporaryConversation(t *testing.T) {
 		t.Fatalf("不应参考记忆: %+v", sink.mems)
 	}
 	req := e.chat.reqs[len(e.chat.reqs)-1]
-	if last := req.Messages[len(req.Messages)-1].Content; strings.Contains(last, "花生过敏") || !strings.Contains(last, "临时对话") {
-		t.Fatalf("提示词: %s", last)
+	if last := req.Messages[len(req.Messages)-1].Content; strings.Contains(last, "花生过敏") || !strings.Contains(req.Messages[0].Content, "临时对话") {
+		t.Fatalf("提示词: sys=%s last=%s", req.Messages[0].Content, last)
 	}
 	got, _ := e.db.Conversations().Get(ctx, e.user.ID, conv.ID)
 	if got.Title != "" {
@@ -1264,5 +1264,68 @@ func TestConversationPinning(t *testing.T) {
 	listAfter, _ := e.svc.ListConversations(ctx, e.user)
 	if len(listAfter) != 2 || listAfter[0].ID != cB.ID || listAfter[1].ID != cA.ID {
 		t.Fatalf("取消置顶后排序异常: %+v", listAfter)
+	}
+}
+
+func TestCrossTurnPrefixCacheStability(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, config.QuotaConfig{})
+	curNow := time.Date(2026, 10, 25, 20, 0, 0, 0, time.UTC)
+	e.svc.now = func() time.Time { return curNow }
+
+	// 存入一条会稳定召回的记忆。
+	if err := e.db.Memories().Create(ctx, &store.Memory{
+		UserID:  e.user.ID,
+		Content: "用户对花生过敏",
+		Source:  store.SourceStated,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 第 1 轮对话。
+	res1, err := e.svc.Send(ctx, e.user, SendInput{Content: "我对花生过敏，先记住"}, &recordSink{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res1.UserMessage.PromptContext == "" {
+		t.Fatal("第 1 轮应保存 user1.PromptContext")
+	}
+
+	// 第 2 轮对话：时间推移后发送第二句话。
+	curNow = curNow.Add(15 * time.Minute)
+	if _, err := e.svc.Send(ctx, e.user, SendInput{ConversationID: res1.Conversation.ID, Content: "那我今天吃啥好"}, &recordSink{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.chat.reqs) < 2 {
+		t.Fatalf("期望至少 2 次 LLM 请求，实际 %d", len(e.chat.reqs))
+	}
+	r0, r1 := e.chat.reqs[0].Messages, e.chat.reqs[1].Messages
+	if len(r0) != 2 || len(r1) != 4 {
+		t.Fatalf("消息长度异常: r0=%d r1=%d", len(r0), len(r1))
+	}
+	for i := range r0 {
+		if r0[i].Role != r1[i].Role || r0[i].Content != r1[i].Content {
+			t.Fatalf("第 %d 条前缀消息与上一轮不一致，KV 缓存会失效：\nr0=%q\n---\nr1=%q", i, r0[i].Content, r1[i].Content)
+		}
+	}
+	// 第 2 轮末尾的〔此刻〕不应重复注入已在第 1 轮注入过的记忆。
+	if strings.Contains(r1[3].Content, "花生过敏") {
+		t.Fatalf("第 2 轮重复注入了已出现过的记忆：%s", r1[3].Content)
+	}
+
+	// 重新生成第 2 轮回复时，第 1 轮用户与助手前缀（0..2）依旧保持字节一致，且第 2 条用户消息的 PromptContext 会刷新。
+	curNow = curNow.Add(5 * time.Minute)
+	resRegen, err := e.svc.Regenerate(ctx, e.user, res1.Conversation.ID, &recordSink{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resRegen.UserMessage.PromptContext == "" {
+		t.Fatal("Regenerate 后 user2.PromptContext 不应为空")
+	}
+	r2 := e.chat.reqs[2].Messages
+	for i := 0; i < 3; i++ {
+		if r1[i].Role != r2[i].Role || r1[i].Content != r2[i].Content {
+			t.Fatalf("Regenerate 后第 %d 条前缀变化：\nr1=%q\n---\nr2=%q", i, r1[i].Content, r2[i].Content)
+		}
 	}
 }

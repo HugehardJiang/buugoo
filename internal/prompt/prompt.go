@@ -77,6 +77,8 @@ type Section struct {
 type Prompt struct {
 	Messages []llm.Message `json:"messages"`
 	Sections []Section     `json:"sections"`
+	// NowBlock 是附在本轮用户消息末尾的〔此刻〕完整文本，需持久化并在后续轮次原样回放以保持前缀缓存命中。
+	NowBlock string `json:"-"`
 	// UsedMemories 是实际放进提示词的记忆（可能因预算少于检索结果）。
 	UsedMemories     []memory.Scored `json:"used_memories"`
 	DroppedMemories  int             `json:"dropped_memories"`
@@ -128,59 +130,33 @@ func (b *Builder) Build(in Input) Prompt {
 		per = in.Preset.Apply(per)
 	}
 
-	fixed := []Section{
-		b.section("人格", personaText(per)),
-		b.section("情境", situationText(in, per.Name)),
-		b.section("回复要求", replyRulesText(per.Name, in.Channel)),
-	}
+	personaSec := b.section("人格", personaText(per))
+	rulesSec := b.section("回复要求", replyRulesText(per.Name, in.Channel))
 	if c := in.Character; c != nil {
 		// Cosplay：角色卡代替布谷的人格；心情是布谷的，不给角色。
-		fixed[0] = b.section("角色卡", characterText(c))
-		fixed[2] = b.section("回复要求", cosplayRulesText(c.Name, in.Channel))
+		personaSec = b.section("角色卡", characterText(c))
+		rulesSec = b.section("回复要求", cosplayRulesText(c.Name, in.Channel))
 		in.Emotion = ""
 	}
 	if in.ToolHints != "" {
-		fixed[2].Content += "\n\n" + in.ToolHints
-		fixed[2].Tokens = EstimateTokens(fixed[2].Content)
+		rulesSec.Content += "\n\n" + in.ToolHints
+		rulesSec.Tokens = EstimateTokens(rulesSec.Content)
 	}
-	used := EstimateTokens(in.UserMessage) + ImageTokens*len(in.UserImages) + EstimateTokens(NowStart+NowEnd)
-	for _, s := range fixed {
-		used += s.Tokens
+
+	// 系统消息只放整段对话期间固定不变的内容（人格/角色卡、回复要求、对话设定、前情提要），
+	// 使 KV 前缀从第 1 条系统消息到最新一轮历史消息之间字节级稳定。
+	sysSections := []Section{personaSec, rulesSec}
+	if meta := convSettingsText(in, per.Name); meta != "" {
+		sysSections = append(sysSections, b.section("对话设定", meta))
 	}
-	var summary *Section
 	if in.Summary != "" {
-		sec := b.section("前情提要", "## 这段对话之前聊过的（摘要，更早的聊天记录不再逐条给出）\n"+in.Summary)
-		summary = &sec
-		used += sec.Tokens
-	}
-	var mood *Section
-	if in.Emotion != "" {
-		m := b.section("心情", in.Emotion)
-		mood = &m
-		used += m.Tokens
+		sysSections = append(sysSections, b.section("前情提要", "## 这段对话之前聊过的（摘要，更早的聊天记录不再逐条给出）\n"+in.Summary))
 	}
 
-	memBudget := int(float64(maxTokens) * memoryBudgetShare)
-	memText, memUsed, memTokens := b.memoriesText(in.Memories, max(0, min(memBudget, maxTokens-used)))
-	p.UsedMemories = memUsed
-	p.DroppedMemories = len(in.Memories) - len(memUsed)
-	used += memTokens
-
-	// 为了让服务商的提示词缓存（例如 DeepSeek 的硬盘缓存）尽量命中，请求的开头要每轮都一样：
-	// 系统消息只放不常变的部分（人格、回复要求、前情提要），然后是聊天记录；
-	// 每条都会变的情境（时间）、心情和这次想起的记忆附在最后一条用户消息的开头。
-	sysSections := []Section{fixed[0], fixed[2]}
-	if summary != nil {
-		sysSections = append(sysSections, *summary)
+	baseUsed := EstimateTokens(in.UserMessage) + ImageTokens*len(in.UserImages) + EstimateTokens(NowStart+NowEnd)
+	for _, s := range sysSections {
+		baseUsed += s.Tokens
 	}
-	nowSections := []Section{fixed[1]}
-	if mood != nil {
-		nowSections = append(nowSections, *mood)
-	}
-	if memText != "" {
-		nowSections = append(nowSections, Section{Name: "记忆", Content: memText, Tokens: memTokens})
-	}
-	p.Sections = append(append([]Section{}, sysSections...), nowSections...)
 
 	join := func(secs []Section) string {
 		parts := make([]string, len(secs))
@@ -189,9 +165,57 @@ func (b *Builder) Build(in Input) Prompt {
 		}
 		return strings.Join(parts, "\n\n")
 	}
-	var sys strings.Builder
-	sys.WriteString(join(sysSections))
-	now := NowStart + "\n" + join(nowSections) + "\n" + NowEnd
+
+	type nowBuild struct {
+		sections []Section
+		usedMem  []memory.Scored
+		dropped  int
+		tokens   int
+		text     string
+	}
+	toolCtxJoined := strings.Join(in.ToolContext, "\n")
+	memCap := int(float64(maxTokens) * memoryBudgetShare)
+	buildNow := func(st contextState, memLimit int) nowBuild {
+		skipToolCtx := toolCtxJoined != "" && toolCtxJoined == st.lastToolContext
+		sitSec := b.section("情境", situationText(in, skipToolCtx))
+		secs := []Section{sitSec}
+		toks := sitSec.Tokens
+
+		if in.Emotion != "" && in.Emotion != st.lastMood {
+			m := b.section("心情", in.Emotion)
+			secs = append(secs, m)
+			toks += m.Tokens
+		}
+
+		freshMems := make([]memory.Scored, 0, len(in.Memories))
+		for _, m := range in.Memories {
+			if st.seenMems["- "+memoryLine(m.Memory)] {
+				continue
+			}
+			freshMems = append(freshMems, m)
+		}
+		memText, memUsed, memTokens := b.memoriesText(freshMems, max(0, min(memCap, memLimit)))
+		if memText != "" {
+			secs = append(secs, Section{Name: "记忆", Content: memText, Tokens: memTokens})
+			toks += memTokens
+		}
+		return nowBuild{
+			sections: secs,
+			usedMem:  memUsed,
+			dropped:  len(freshMems) - len(memUsed),
+			tokens:   toks,
+			text:     NowStart + "\n" + join(secs) + "\n" + NowEnd,
+		}
+	}
+
+	st := extractContextState(in.History)
+	// 先按已有历史做去重并用情境+心情的剩余预算约束记忆。
+	sitAndMoodEst := EstimateTokens(situationText(in, toolCtxJoined != "" && toolCtxJoined == st.lastToolContext))
+	if in.Emotion != "" && in.Emotion != st.lastMood {
+		sitAndMoodEst += EstimateTokens(in.Emotion)
+	}
+	nb := buildNow(st, maxTokens-baseUsed-sitAndMoodEst)
+	used := baseUsed + nb.tokens
 
 	// 历史：从最新往前取，直到预算用完。
 	historyBudget := maxTokens - used
@@ -202,7 +226,11 @@ func (b *Builder) Build(in Input) Prompt {
 		if m.Role != store.RoleUser && m.Role != store.RoleAssistant {
 			continue
 		}
-		cost := EstimateTokens(m.Content) + 4 + ImageTokens*len(in.HistoryImages[m.ID])
+		contentTokens := EstimateTokens(m.Content)
+		if m.Role == store.RoleUser && m.PromptContext != "" && !strings.Contains(m.Content, m.PromptContext) {
+			contentTokens += EstimateTokens(m.PromptContext) + 2
+		}
+		cost := contentTokens + 4 + ImageTokens*len(in.HistoryImages[m.ID])
 		if in.KeepReasoning {
 			cost += EstimateTokens(m.Reasoning)
 		}
@@ -219,10 +247,33 @@ func (b *Builder) Build(in Input) Prompt {
 	if step := in.TrimStep; cut && step > 1 && start < len(in.History) {
 		start = min(len(in.History)-1, (start+step-1)/step*step)
 	}
+	histTokens := 0
 	for _, c := range costs[start:] {
-		used += c
+		histTokens += c
 	}
-	msgs := []llm.Message{{Role: llm.RoleSystem, Content: sys.String()}}
+
+	// 若最早部分历史被截断，重新基于实际保留的历史 in.History[start:] 去重，避免丢掉早先注入过的记忆或状态。
+	if start > 0 {
+		keptSt := extractContextState(in.History[start:])
+		if len(keptSt.seenMems) < len(st.seenMems) ||
+			(st.lastMood != "" && keptSt.lastMood != st.lastMood) ||
+			(st.lastToolContext != "" && keptSt.lastToolContext != st.lastToolContext) {
+			skipToolCtx := toolCtxJoined != "" && toolCtxJoined == keptSt.lastToolContext
+			nonMemNow := EstimateTokens(situationText(in, skipToolCtx))
+			if in.Emotion != "" && in.Emotion != keptSt.lastMood {
+				nonMemNow += EstimateTokens(in.Emotion)
+			}
+			nb = buildNow(keptSt, maxTokens-baseUsed-histTokens-nonMemNow)
+		}
+	}
+
+	p.UsedMemories = nb.usedMem
+	p.DroppedMemories = nb.dropped
+	p.NowBlock = nb.text
+	p.Sections = append(append([]Section{}, sysSections...), nb.sections...)
+	used = baseUsed + nb.tokens + histTokens
+
+	msgs := []llm.Message{{Role: llm.RoleSystem, Content: join(sysSections)}}
 	for _, m := range in.History[start:] {
 		if m.Role != store.RoleUser && m.Role != store.RoleAssistant {
 			continue
@@ -230,7 +281,11 @@ func (b *Builder) Build(in Input) Prompt {
 		if strings.TrimSpace(m.Content) == "" {
 			continue
 		}
-		msg := llm.Message{Role: m.Role, Content: m.Content, Images: in.HistoryImages[m.ID]}
+		content := m.Content
+		if m.Role == store.RoleUser && m.PromptContext != "" && !strings.Contains(content, m.PromptContext) {
+			content += "\n\n" + m.PromptContext
+		}
+		msg := llm.Message{Role: m.Role, Content: content, Images: in.HistoryImages[m.ID]}
 		if in.KeepReasoning && m.Role == store.RoleAssistant {
 			msg.Reasoning = m.Reasoning
 		}
@@ -238,17 +293,81 @@ func (b *Builder) Build(in Input) Prompt {
 		p.HistoryIncluded++
 	}
 	p.DroppedHistory = start
-	msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: now + "\n\n" + in.UserMessage, Images: in.UserImages})
+	userMsgContent := nb.text
+	if in.UserMessage != "" {
+		userMsgContent = in.UserMessage + "\n\n" + nb.text
+	}
+	msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: userMsgContent, Images: in.UserImages})
 	p.Messages = msgs
 	p.EstimatedTokens = used
 	return p
 }
 
-// 附在最后一条用户消息开头的「此刻」信息的开头和结尾标记。
+// 附在用户消息末尾的「此刻」信息的开头和结尾标记。
 const (
 	NowStart = "〔此刻（系统附上的当前情况，对方看不到）〕"
 	NowEnd   = "〔此刻结束〕"
 )
+
+type contextState struct {
+	seenMems        map[string]bool
+	lastMood        string
+	lastToolContext string
+}
+
+func extractContextState(history []store.Message) contextState {
+	st := contextState{seenMems: map[string]bool{}}
+	for _, m := range history {
+		if m.Role != store.RoleUser || m.PromptContext == "" {
+			continue
+		}
+		body := strings.TrimPrefix(m.PromptContext, NowStart+"\n")
+		body = strings.TrimSuffix(body, "\n"+NowEnd)
+
+		sit, rest, _ := strings.Cut(body, "\n\n")
+		var toolLines []string
+		for _, line := range strings.Split(sit, "\n") {
+			if !strings.HasPrefix(line, "- ") {
+				continue
+			}
+			if strings.HasPrefix(line, "- 现在是 ") ||
+				strings.HasPrefix(line, "- 你们上一次说话是 ") ||
+				line == "- 这是你们第一次聊天" ||
+				strings.HasPrefix(line, "- 对方的称呼：") {
+				continue
+			}
+			toolLines = append(toolLines, strings.TrimPrefix(line, "- "))
+		}
+		if len(toolLines) > 0 {
+			st.lastToolContext = strings.Join(toolLines, "\n")
+		}
+
+		if rest == "" {
+			continue
+		}
+		moodPart, memPart := "", ""
+		const memHeader = "## 你记得的关于对方的事"
+		if strings.HasPrefix(rest, memHeader) {
+			memPart = rest
+		} else if idx := strings.Index(rest, "\n\n"+memHeader); idx >= 0 {
+			moodPart = rest[:idx]
+			memPart = rest[idx+2:]
+		} else {
+			moodPart = rest
+		}
+		if strings.TrimSpace(moodPart) != "" {
+			st.lastMood = moodPart
+		}
+		if memPart != "" {
+			for _, line := range strings.Split(memPart, "\n") {
+				if strings.HasPrefix(line, "- [") {
+					st.seenMems[line] = true
+				}
+			}
+		}
+	}
+	return st
+}
 
 func (b *Builder) section(name, content string) Section {
 	return Section{Name: name, Content: content, Tokens: EstimateTokens(content)}
@@ -279,36 +398,47 @@ func personaText(p persona.Persona) string {
 	return s.String()
 }
 
-func situationText(in Input, self string) string {
+func convSettingsText(in Input, self string) string {
+	var lines []string
+	if in.UserName != "" {
+		lines = append(lines, "- 对方的称呼："+in.UserName)
+	}
+	if c := in.Character; c != nil {
+		switch c.Memory {
+		case store.CharacterMemoryOff:
+			lines = append(lines, "- 这段 Cosplay 对话不参考对方以前的聊天和记忆，就像第一次见面那样聊")
+		case store.CharacterMemoryRead:
+			lines = append(lines, fmt.Sprintf("- 〔此刻〕里附上的记忆（如果有）是对方平时和%s（对方的 AI 朋友）聊天时记下的关于对方的事，可以当作你知道的事自然地用上；这段对话的内容不会写进这些记忆", self))
+		default:
+			lines = append(lines, "- 〔此刻〕里附上的记忆（如果有）是对方平时聊天时记下的关于对方的事，可以当作你知道的事自然地用上")
+		}
+	}
+	if in.Temporary {
+		line := "- 这是对方开的临时对话：聊完就会删掉，你之后不会记得这次聊了什么，所以不要说「我记住了」，要记的事请对方在普通对话里说"
+		if in.Isolated {
+			line += "；对方选了不参考你们以前的记忆，就像第一次见面那样聊"
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "## 对话设定\n" + strings.Join(lines, "\n")
+}
+
+func situationText(in Input, skipToolContext bool) string {
 	var s strings.Builder
 	s.WriteString("## 当前情境")
 	fmt.Fprintf(&s, "\n- 现在是 %s", timefmt.Full(in.Now))
-	if in.UserName != "" {
-		fmt.Fprintf(&s, "\n- 对方的称呼：%s", in.UserName)
-	}
 	if last := lastMessageTime(in.History); !last.IsZero() {
 		last = last.In(in.Now.Location())
 		fmt.Fprintf(&s, "\n- 你们上一次说话是 %s（%s）", timefmt.Full(last), humanizeGap(in.Now, last))
 	} else if !in.Temporary {
 		s.WriteString("\n- 这是你们第一次聊天")
 	}
-	for _, t := range in.ToolContext {
-		s.WriteString("\n- " + t)
-	}
-	if c := in.Character; c != nil {
-		switch c.Memory {
-		case store.CharacterMemoryOff:
-			s.WriteString("\n- 这段 Cosplay 对话不参考对方以前的聊天和记忆，就像第一次见面那样聊")
-		case store.CharacterMemoryRead:
-			fmt.Fprintf(&s, "\n- 〔此刻〕里附上的记忆（如果有）是对方平时和%s（对方的 AI 朋友）聊天时记下的关于对方的事，可以当作你知道的事自然地用上；这段对话的内容不会写进这些记忆", self)
-		default:
-			s.WriteString("\n- 〔此刻〕里附上的记忆（如果有）是对方平时聊天时记下的关于对方的事，可以当作你知道的事自然地用上")
-		}
-	}
-	if in.Temporary {
-		s.WriteString("\n- 这是对方开的临时对话：聊完就会删掉，你之后不会记得这次聊了什么，所以不要说「我记住了」，要记的事请对方在普通对话里说")
-		if in.Isolated {
-			s.WriteString("；对方选了不参考你们以前的记忆，就像第一次见面那样聊")
+	if !skipToolContext {
+		for _, t := range in.ToolContext {
+			s.WriteString("\n- " + t)
 		}
 	}
 	return s.String()
@@ -408,7 +538,7 @@ func replyRulesText(name, channel string) string {
 		"- 记忆和对方现在说的不一致时，以对方现在说的为准，可以自然地确认一下\n" +
 		"- 不要编造你不记得的事；对方提到你不记得的事时，坦诚地说不记得，请对方再讲讲\n" +
 		"- 历史消息里〔工具记录〕括起来的是系统附上的、你之前用工具得到的结果，只给你参考，不是对方说的，对方也看不到；回复里不要照抄或提到它\n" +
-		"- 最后一条消息开头〔此刻〕括起来的是系统附上的现在的时间、你此刻的心情和可能相关的记忆，不是对方说的话；自然地用上，回复里不要照抄或提到它\n" +
+		"- 每条用户消息末尾〔此刻〕括起来的是系统附上的当时时间、你此刻的心情和可能相关的记忆，不是对方说的话；自然地用上，回复里不要照抄或提到它\n" +
 		"- 直接输出" + name + "要说的话，不要加名字前缀或旁白"
 }
 
@@ -434,7 +564,7 @@ func cosplayRulesText(name, channel string) string {
 		"- 想分几条发时，条与条之间空一行，每一段会作为单独的一条消息发出去\n" +
 		formula +
 		"- 历史消息里〔工具记录〕括起来的是系统附上的、你之前用工具得到的结果，只给你参考，不是对方说的，对方也看不到；回复里不要照抄或提到它\n" +
-		"- 最后一条消息开头〔此刻〕括起来的是系统附上的现在的时间和可能相关的记忆，不是对方说的话；自然地用上，回复里不要照抄或提到它\n" +
+		"- 每条用户消息末尾〔此刻〕括起来的是系统附上的当时时间和可能相关的记忆，不是对方说的话；自然地用上，回复里不要照抄或提到它\n" +
 		"- 直接输出" + name + "要说的话，不要加名字前缀"
 }
 
