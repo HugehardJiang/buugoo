@@ -81,6 +81,9 @@ const activeNavIndex = computed(() => {
     const target = resolvePublicLink(links[i].url)
     if (target.kind !== 'route') continue
     const basePath = target.href.split('?')[0]
+    if (rName === 'projects' && basePath === '/projects') {
+      return i
+    }
     if ((rName === 'posts' || rName === 'post-detail') && basePath === '/posts') {
       return i
     }
@@ -105,6 +108,10 @@ const indicatorStyle = computed(() => ({
 function prefetchTarget(target: LinkTarget) {
   if (target.kind !== 'route') return
   const path = target.href.split('?')[0]
+  if (path === '/projects') {
+    prefetchPublicRoute('projects')
+    return
+  }
   if (path === '/posts') {
     prefetchPostsList()
     return

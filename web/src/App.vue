@@ -20,7 +20,7 @@ const NoticeGate = defineAsyncComponent(() => import('./components/NoticeGate.vu
 
 const route = useRoute()
 const router = useRouter()
-const isPublicSite = computed(() => route.name === 'welcome' || route.name === 'posts' || route.name === 'post-detail')
+const isPublicSite = computed(() => route.name === 'welcome' || route.name === 'projects' || route.name === 'posts' || route.name === 'post-detail')
 const inWorkspace = computed(
   () =>
     !isPublicSite.value &&

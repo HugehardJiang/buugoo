@@ -139,6 +139,10 @@ function onHomeHover() {
   }
 }
 
+function onProjectsHover() {
+  prefetchPublicRoute('projects')
+}
+
 async function fetchPosts() {
   const seq = ++reqSeq
   const params = {
@@ -426,6 +430,7 @@ onBeforeUnmount(() => {
         </RouterLink>
         <div class="dm-footer__links">
           <RouterLink :to="homeTo" @pointerenter="onHomeHover" @focus="onHomeHover">首页</RouterLink>
+          <RouterLink to="/projects" @pointerenter="onProjectsHover" @focus="onProjectsHover">项目</RouterLink>
           <a href="/rss.xml" target="_blank" rel="noopener noreferrer">RSS 订阅</a>
           <a href="https://arena.buugoo.com" target="_blank" rel="noopener noreferrer">BuugooArena</a>
         </div>

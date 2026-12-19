@@ -221,7 +221,9 @@ let scrollRaf = 0
 function prefetchRouteHref(href?: string) {
   if (!href) return
   const path = href.split('?')[0]
-  if (path === '/posts') {
+  if (path === '/projects') {
+    prefetchPublicRoute('projects')
+  } else if (path === '/posts') {
     prefetchPublicRoute('posts')
     prefetchPostsList()
   } else if (path.startsWith('/posts/')) {

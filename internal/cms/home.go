@@ -285,9 +285,8 @@ func DefaultHomeConfig(siteName, fallbackTitle, fallbackTagline string) HomeConf
 			BrandName: name,
 			NavLinks: []HomeLink{
 				{Label: "能力", URL: "#capabilities"},
+				{Label: "项目", URL: "/projects"},
 				{Label: "文章", URL: "/posts"},
-				{Label: "真实相处", URL: "#spotlight"},
-				{Label: "盲测竞技场", URL: "https://arena.buugoo.com"},
 			},
 			PrimaryCTALabel:   "",
 			PrimaryCTAURL:     "",
@@ -509,6 +508,7 @@ func DefaultHomeConfig(siteName, fallbackTitle, fallbackTagline string) HomeConf
 				{
 					Title: "旗下生态",
 					Links: []HomeFooterLink{
+						{Label: "项目作品", URL: "/projects", Icon: "grid"},
 						{Label: "BuugooArena 评测站", URL: "https://arena.buugoo.com", Icon: "globe"},
 						{Label: "网感与接梗榜单", URL: "https://arena.buugoo.com/", Icon: "sparkle"},
 						{Label: "说人话榜单", URL: "https://arena.buugoo.com/?col=plain", Icon: "message"},
@@ -518,6 +518,7 @@ func DefaultHomeConfig(siteName, fallbackTitle, fallbackTagline string) HomeConf
 			},
 			BottomNote: "对话记录与个人记忆仅保存在当前实例数据库中，不会用于外部训练。",
 			BottomLinks: []HomeLink{
+				{Label: "项目作品", URL: "/projects"},
 				{Label: "文章与动态", URL: "/posts"},
 				{Label: "RSS 订阅", URL: "/rss.xml"},
 				{Label: "盲测竞技场", URL: "https://arena.buugoo.com"},

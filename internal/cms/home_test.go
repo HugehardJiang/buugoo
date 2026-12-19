@@ -63,8 +63,13 @@ func TestDefaultHomeConfigContentRules(t *testing.T) {
 	if len(cfg.Sections) != 7 {
 		t.Fatalf("默认区块数量应为 7，实际=%d", len(cfg.Sections))
 	}
-	if len(cfg.Header.NavLinks) != 4 {
-		t.Fatalf("默认顶栏导航应为 4 项，实际=%d", len(cfg.Header.NavLinks))
+	if len(cfg.Header.NavLinks) != 3 {
+		t.Fatalf("默认顶栏导航应为 3 项，实际=%d", len(cfg.Header.NavLinks))
+	}
+	for _, lk := range cfg.Header.NavLinks {
+		if lk.URL == "#spotlight" || lk.URL == "https://arena.buugoo.com" {
+			t.Fatalf("默认顶栏导航不应包含冗余入口: %+v", lk)
+		}
 	}
 	if len(cfg.Showcase.Cards) != 4 {
 		t.Fatalf("默认焦点竖卡应为 4 张，实际=%d", len(cfg.Showcase.Cards))
@@ -100,6 +105,9 @@ func TestDefaultHomeConfigContentRules(t *testing.T) {
 		if r >= 0x1F300 && r <= 0x1FAFF {
 			t.Fatalf("默认首页配置不应包含 emoji: %U", r)
 		}
+	}
+	if !strings.Contains(text, "/projects") {
+		t.Fatal("默认首页配置缺少 /projects 导航链接")
 	}
 	if !strings.Contains(text, "https://arena.buugoo.com") || !strings.Contains(text, "https://arena.buugoo.com/arena") {
 		t.Fatal("默认首页配置缺少 BuugooArena 链接")

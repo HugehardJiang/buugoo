@@ -69,6 +69,7 @@ func (s *server) seoRobots(c echo.Context) error {
 	b.WriteString("User-agent: *\n")
 	b.WriteString("Allow: /\n")
 	b.WriteString("Allow: /welcome\n")
+	b.WriteString("Allow: /projects\n")
 	b.WriteString("Allow: /posts\n")
 	b.WriteString("Disallow: /api/\n")
 	b.WriteString("Disallow: /v1/\n")
@@ -116,13 +117,19 @@ func (s *server) seoSitemap(c echo.Context) error {
 		latestStr = latestMod.UTC().Format(time.RFC3339)
 	}
 
-	urls := make([]sitemapURL, 0, len(posts)+2)
+	urls := make([]sitemapURL, 0, len(posts)+3)
 	urls = append(urls,
 		sitemapURL{
 			Loc:        joinOrigin(origin, s.homePath()),
 			LastMod:    latestStr,
 			ChangeFreq: "daily",
 			Priority:   "1.0",
+		},
+		sitemapURL{
+			Loc:        joinOrigin(origin, "/projects"),
+			LastMod:    latestStr,
+			ChangeFreq: "weekly",
+			Priority:   "0.9",
 		},
 		sitemapURL{
 			Loc:        joinOrigin(origin, "/posts"),
@@ -289,6 +296,8 @@ func (s *server) renderSEOHTML(c echo.Context, rawIndex []byte) (int, []byte) {
 	switch {
 	case cleanPath == "/" || cleanPath == "/welcome":
 		return http.StatusOK, s.renderHomeSEO(c.Request().Context(), rawIndex, origin, siteName)
+	case cleanPath == "/projects":
+		return http.StatusOK, s.renderProjectsSEO(rawIndex, origin, siteName)
 	case cleanPath == "/posts":
 		return http.StatusOK, s.renderPostsIndexSEO(c.Request().Context(), rawIndex, origin, siteName)
 	case strings.HasPrefix(cleanPath, "/posts/"):
@@ -392,6 +401,71 @@ func (s *server) renderHomeSEO(ctx context.Context, rawIndex []byte, origin, sit
 		ns.WriteString(`</ul></section>`)
 	}
 	ns.WriteString(`<nav><a href="/posts">浏览全部文章</a> <a href="/rss.xml">RSS 订阅</a></nav></main></noscript>`)
+
+	return injectSEO(rawIndex, title, head.String(), ns.String())
+}
+
+func (s *server) renderProjectsSEO(rawIndex []byte, origin, siteName string) []byte {
+	title := "项目与开源 - " + siteName
+	desc := "集中展示" + siteName + "相关的在线应用、校园效率工具、桌面软件与开源作品。"
+	canonical := joinOrigin(origin, "/projects")
+	homeURL := joinOrigin(origin, s.homePath())
+	image := seoDefaultImage(origin)
+
+	var head strings.Builder
+	writeMetaTag(&head, "name", "description", desc)
+	writeMetaTag(&head, "name", "robots", "index, follow")
+	if origin != "" {
+		writeLinkTag(&head, "canonical", canonical)
+	}
+	writeMetaTag(&head, "property", "og:type", "website")
+	writeMetaTag(&head, "property", "og:site_name", siteName)
+	writeMetaTag(&head, "property", "og:locale", "zh_CN")
+	writeMetaTag(&head, "property", "og:title", title)
+	writeMetaTag(&head, "property", "og:description", desc)
+	if origin != "" {
+		writeMetaTag(&head, "property", "og:url", canonical)
+	}
+	writeMetaTag(&head, "property", "og:image", image)
+	writeMetaTag(&head, "name", "twitter:card", "summary_large_image")
+	writeMetaTag(&head, "name", "twitter:title", title)
+	writeMetaTag(&head, "name", "twitter:description", desc)
+	writeMetaTag(&head, "name", "twitter:image", image)
+
+	ld := map[string]any{
+		"@context": "https://schema.org",
+		"@graph": []any{
+			map[string]any{
+				"@type":       "CollectionPage",
+				"name":        title,
+				"description": desc,
+				"url":         canonical,
+				"inLanguage":  "zh-CN",
+			},
+			map[string]any{
+				"@type": "BreadcrumbList",
+				"itemListElement": []any{
+					map[string]any{"@type": "ListItem", "position": 1, "name": siteName, "item": homeURL},
+					map[string]any{"@type": "ListItem", "position": 2, "name": "项目与开源", "item": canonical},
+				},
+			},
+		},
+	}
+	writeJSONLD(&head, ld)
+
+	var ns strings.Builder
+	ns.WriteString(`<noscript><main><h1>项目与开源</h1><p>`)
+	ns.WriteString(html.EscapeString(desc))
+	ns.WriteString(`</p><ul>`)
+	ns.WriteString(`<li><a href="https://my.buugoo.com">布谷 · 马原备考通</a>（在线可用）</li>`)
+	ns.WriteString(`<li><a href="https://xg.buugoo.com">布谷 · 习概备考通</a>（在线可用）</li>`)
+	ns.WriteString(`<li><a href="https://github.com/HugehardJiang/zhizhang-dongda">执掌东大（东北大学教务焕新）</a>（GitHub 开源）</li>`)
+	ns.WriteString(`<li><a href="https://github.com/HugehardJiang/CopyRoute">CopyRoute</a>（GitHub 开源）</li>`)
+	ns.WriteString(`<li><a href="https://github.com/HugehardJiang/FuckBurstMode">FuckBurstMode</a>（GitHub 开源）</li>`)
+	ns.WriteString(`<li>Colab 傻瓜工作台（Colab Studio，本地自研）</li>`)
+	ns.WriteString(`</ul><nav><a href="`)
+	ns.WriteString(html.EscapeString(s.homePath()))
+	ns.WriteString(`">返回首页</a> <a href="/posts">浏览全部文章</a></nav></main></noscript>`)
 
 	return injectSEO(rawIndex, title, head.String(), ns.String())
 }

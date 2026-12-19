@@ -45,9 +45,8 @@ export function buildDefaultHomeConfig(siteName: string, fallbackTitle: string, 
       brand_name: '',
       nav_links: [
         { label: '能力', url: '#capabilities' },
+        { label: '项目', url: '/projects' },
         { label: '文章', url: '/posts' },
-        { label: '真实相处', url: '#spotlight' },
-        { label: '盲测竞技场', url: 'https://arena.buugoo.com' },
       ],
       primary_cta_label: '',
       primary_cta_url: '',
@@ -288,6 +287,7 @@ export function buildDefaultHomeConfig(siteName: string, fallbackTitle: string, 
         {
           title: '旗下生态',
           links: [
+            { label: '项目作品', url: '/projects', icon: 'grid' },
             { label: 'BuugooArena 总榜', url: 'https://arena.buugoo.com', icon: 'globe' },
             { label: '网感与接梗榜单', url: 'https://arena.buugoo.com/', icon: 'star' },
             { label: '说人话榜单', url: 'https://arena.buugoo.com/?col=plain', icon: 'message' },
@@ -297,6 +297,7 @@ export function buildDefaultHomeConfig(siteName: string, fallbackTitle: string, 
       ],
       bottom_note: `和${safeName}聊的内容只属于你自己：记忆和心情可以在设置里翻开查看，也可以随时删除。`,
       bottom_links: [
+        { label: '项目作品', url: '/projects' },
         { label: '文章专栏', url: '/posts' },
         { label: 'RSS 订阅', url: '/rss.xml' },
         { label: 'BuugooArena', url: 'https://arena.buugoo.com' },
@@ -653,7 +654,7 @@ export function updateCachedPostViewCount(slug: string, viewCount: number): void
   }
 }
 
-export function prefetchPublicRoute(name: 'welcome' | 'posts' | 'post-detail' | 'login'): void {
+export function prefetchPublicRoute(name: 'welcome' | 'projects' | 'posts' | 'post-detail' | 'login'): void {
   prefetchRouteByName(name)
 }
 
@@ -677,6 +678,7 @@ export function schedulePublicIdlePrefetch(): void {
 
   const run = () => {
     prefetchPublicRoute('welcome')
+    prefetchPublicRoute('projects')
     prefetchPublicRoute('posts')
     prefetchPublicRoute('post-detail')
     prefetchPublicRoute('login')

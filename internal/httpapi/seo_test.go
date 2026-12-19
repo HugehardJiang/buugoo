@@ -115,6 +115,7 @@ func TestSEORobotsSitemapAndRSS(t *testing.T) {
 	for _, want := range []string{
 		"Allow: /",
 		"Allow: /welcome",
+		"Allow: /projects",
 		"Allow: /posts",
 		"Disallow: /api/",
 		"Disallow: /v1/",
@@ -154,7 +155,7 @@ func TestSEORobotsSitemapAndRSS(t *testing.T) {
 	for _, u := range sm.URLs {
 		locs[u.Loc] = true
 	}
-	if !locs["https://buugoo.example.com/welcome"] || !locs["https://buugoo.example.com/posts"] || !locs["https://buugoo.example.com/posts/pub-article"] {
+	if !locs["https://buugoo.example.com/welcome"] || !locs["https://buugoo.example.com/projects"] || !locs["https://buugoo.example.com/posts"] || !locs["https://buugoo.example.com/posts/pub-article"] {
 		t.Fatalf("sitemap.xml 缺少预期路径: %+v", locs)
 	}
 	if locs["https://buugoo.example.com/posts/secret-draft"] {
@@ -416,5 +417,29 @@ func TestSEOHomeSyncsCustomCMSConfig(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `<title>布谷官网测试标题</title>`) {
 		t.Fatalf("重置后 /welcome 应恢复原有兜底标题")
+	}
+}
+
+func TestProjectsSEO(t *testing.T) {
+	h, _ := setupSEOTestServer(t, config.ModeMulti)
+	rec := doSEOReq(h, "/projects", "buugoo.example.com", "https", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/projects 状态码错误: %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<title>项目与开源 - 布谷</title>`,
+		`<meta name="robots" content="index, follow" />`,
+		`<link rel="canonical" href="https://buugoo.example.com/projects" />`,
+		`https://my.buugoo.com`,
+		`https://xg.buugoo.com`,
+		`https://github.com/HugehardJiang/zhizhang-dongda`,
+		`https://github.com/HugehardJiang/CopyRoute`,
+		`https://github.com/HugehardJiang/FuckBurstMode`,
+		`Colab 傻瓜工作台`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/projects SEO 缺少 %q:\n%s", want, body)
+		}
 	}
 }

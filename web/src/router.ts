@@ -17,6 +17,7 @@ const routeLoaders = {
   settings: () => import('./views/SettingsView.vue'),
   console: () => import('./views/ConsoleView.vue'),
   welcome: () => import('./views/WelcomeView.vue'),
+  projects: () => import('./views/ProjectsView.vue'),
   posts: () => import('./views/PostsView.vue'),
   'post-detail': () => import('./views/PostDetailView.vue'),
   login: () => import('./views/LoginView.vue'),
@@ -49,6 +50,7 @@ export const router = createRouter({
     { path: '/settings', name: 'settings', component: routeLoaders.settings },
     { path: '/console', name: 'console', component: routeLoaders.console },
     { path: '/welcome', name: 'welcome', component: routeLoaders.welcome },
+    { path: '/projects', name: 'projects', component: routeLoaders.projects },
     { path: '/posts', name: 'posts', component: routeLoaders.posts },
     { path: '/posts/:slug', name: 'post-detail', component: routeLoaders['post-detail'] },
     { path: '/login', name: 'login', component: routeLoaders.login },
@@ -67,7 +69,7 @@ const stopLoading = () => {
   clearTimeout(loadingTimer)
   routeLoading.value = false
 }
-const PUBLIC_SEO_ROUTES = new Set(['welcome', 'posts', 'post-detail'])
+const PUBLIC_SEO_ROUTES = new Set(['welcome', 'projects', 'posts', 'post-detail'])
 router.afterEach((to) => {
   stopLoading()
   if (!PUBLIC_SEO_ROUTES.has(String(to.name ?? ''))) {
@@ -87,7 +89,7 @@ router.beforeEach(async (to) => {
   }
   // 管理后台用管理员密码单独验证，不需要先登录用户账号。
   const multi = session.meta?.mode === 'multi'
-  if (to.name === 'posts' || to.name === 'post-detail') return true
+  if (to.name === 'projects' || to.name === 'posts' || to.name === 'post-detail') return true
   if (to.name === 'welcome') return multi && needsLogin() ? true : { name: 'chat' }
   if (to.name !== 'login' && to.name !== 'console' && needsLogin()) {
     // 多用户版直接打开首页时先看介绍主页，其他页面直接去登录（登录后回到原来的页面）。
