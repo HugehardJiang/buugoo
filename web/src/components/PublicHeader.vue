@@ -487,7 +487,7 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: 108px;
+  height: 84px;
   z-index: 0;
   pointer-events: none;
   isolation: isolate;
@@ -503,10 +503,10 @@ onBeforeUnmount(() => {
   pointer-events: none;
   background: linear-gradient(
     to bottom,
-    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.92) 0%,
-    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.74) 28%,
-    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.4) 58%,
-    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.12) 82%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.94) 0%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.78) 26%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.44) 54%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.14) 78%,
     rgba(var(--dm-canvas-rgb, 255, 255, 255), 0) 100%
   );
   transition: opacity 0.34s var(--ease-kokonut, var(--md-ease));
@@ -822,7 +822,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 900px) {
   .dm-header__blur {
-    height: 94px;
+    height: 76px;
   }
   .dm-header__inner {
     padding: 0 20px;
