@@ -487,17 +487,18 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .topbar .eyebrow { margin: 0; }
 .topbar h1 { margin: 0; font-size: 15.5px; font-weight: 500; letter-spacing: -.015em; line-height: 1.4; }
 
-/* 5 层渐进渐变模糊遮罩（收紧有效区并加深顶栏文字背后柔雾浓度，避免滚过正文重影串扰标题） */
+/* 5 层渐进渐变模糊遮罩：舒缓过渡区间让滚动内容在顶栏下方自然虚化融出 */
 .top-blur {
-  position: absolute; top: 0; left: 0; right: 0; height: 68px; z-index: 0; pointer-events: none; isolation: isolate;
+  position: absolute; top: 0; left: 0; right: 0; height: 92px; z-index: 0; pointer-events: none; isolation: isolate;
 }
 .top-blur::after {
   content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none;
   background: linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(255, 255, 255, 0.90) 52%,
-    rgba(255, 255, 255, 0.72) 76%,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0.78) 30%,
+    rgba(255, 255, 255, 0.42) 60%,
+    rgba(255, 255, 255, 0.12) 84%,
     rgba(255, 255, 255, 0) 100%
   );
 }
@@ -512,28 +513,28 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 }
 .top-blur__layer--1 {
   --hb-blur: 3px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 66%, #000 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 66%, #000 80%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 45%, #000 72%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 45%, #000 72%, #000 84%, transparent 100%);
 }
 .top-blur__layer--2 {
-  --hb-blur: 7px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 50%, #000 66%, #000 80%, transparent 94%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 50%, #000 66%, #000 80%, transparent 94%, transparent 100%);
+  --hb-blur: 6px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 30%, #000 54%, #000 72%, transparent 92%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 30%, #000 54%, #000 72%, transparent 92%, transparent 100%);
 }
 .top-blur__layer--3 {
-  --hb-blur: 14px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 26%, #000 44%, #000 62%, transparent 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 26%, #000 44%, #000 62%, transparent 80%, transparent 100%);
+  --hb-blur: 12px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 16%, #000 38%, #000 56%, transparent 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 16%, #000 38%, #000 56%, transparent 78%, transparent 100%);
 }
 .top-blur__layer--4 {
   --hb-blur: 22px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 62%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 32%, transparent 60%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 32%, transparent 60%, transparent 100%);
 }
 .top-blur__layer--5 {
-  --hb-blur: 30px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 44%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 44%, transparent 100%);
+  --hb-blur: 32px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 42%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 42%, transparent 100%);
 }
 
 /* 滚动主体从悬浮顶栏下方自然起排（顶部留白交给子容器，避免与 position: sticky 叠加偏移） */
@@ -560,7 +561,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
   .app-rail__label { display: block; font-size: 11px; line-height: 1; }
   .topbar { height: 54px; padding: 0 var(--mobile-gutter); }
   .topbar h1 { font-size: 15.5px; }
-  .top-blur { height: 62px; }
+  .top-blur { height: 82px; }
   .page { padding: 0 var(--mobile-gutter) 32px; }
   .page > :first-child { padding-top: 66px; }
 }

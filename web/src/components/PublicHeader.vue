@@ -487,7 +487,7 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: 66px;
+  height: 108px;
   z-index: 0;
   pointer-events: none;
   isolation: isolate;
@@ -503,9 +503,10 @@ onBeforeUnmount(() => {
   pointer-events: none;
   background: linear-gradient(
     to bottom,
-    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.98) 0%,
-    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.96) 58%,
-    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.86) 82%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.92) 0%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.74) 28%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.4) 58%,
+    rgba(var(--dm-canvas-rgb, 255, 255, 255), 0.12) 82%,
     rgba(var(--dm-canvas-rgb, 255, 255, 255), 0) 100%
   );
   transition: opacity 0.34s var(--ease-kokonut, var(--md-ease));
@@ -527,28 +528,28 @@ onBeforeUnmount(() => {
 
 .dm-header__blur-layer--1 {
   --hb-blur: 3px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 66%, #000 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 66%, #000 80%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 45%, #000 72%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 45%, #000 72%, #000 84%, transparent 100%);
 }
 .dm-header__blur-layer--2 {
-  --hb-blur: 7px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 50%, #000 66%, #000 80%, transparent 94%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 50%, #000 66%, #000 80%, transparent 94%, transparent 100%);
+  --hb-blur: 6px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 30%, #000 54%, #000 72%, transparent 92%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 30%, #000 54%, #000 72%, transparent 92%, transparent 100%);
 }
 .dm-header__blur-layer--3 {
-  --hb-blur: 14px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 26%, #000 44%, #000 62%, transparent 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 26%, #000 44%, #000 62%, transparent 80%, transparent 100%);
+  --hb-blur: 12px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 16%, #000 38%, #000 56%, transparent 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 16%, #000 38%, #000 56%, transparent 78%, transparent 100%);
 }
 .dm-header__blur-layer--4 {
   --hb-blur: 22px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 62%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 32%, transparent 60%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 32%, transparent 60%, transparent 100%);
 }
 .dm-header__blur-layer--5 {
-  --hb-blur: 30px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 44%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 44%, transparent 100%);
+  --hb-blur: 32px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 42%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 42%, transparent 100%);
 }
 
 .dm-header--transparent:not(.is-scrolled):not(.is-open) .dm-header__blur::after,
@@ -820,6 +821,9 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
+  .dm-header__blur {
+    height: 94px;
+  }
   .dm-header__inner {
     padding: 0 20px;
   }
